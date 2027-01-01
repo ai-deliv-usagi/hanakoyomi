@@ -142,7 +142,7 @@ body { transition: background-color 0.2s; }
   --other: 212px;
   min-height: calc(100dvh - 76px - max(12px, env(safe-area-inset-top)) - env(safe-area-inset-bottom));
 }
-/* 去年の記録の帯が出る日は、その分だけ顔を小さくする。 */
+/* 昨年の記録の帯が出る日は、その分だけ顔を小さくする。 */
 .day-page:has(.last-year-link) { --other: 260px; }
 .day-page > * { flex: none; }
 .manual { justify-self: start; padding-left: 0; font-size: var(--sm); text-decoration: underline; }

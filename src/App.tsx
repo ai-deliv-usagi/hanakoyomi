@@ -9,7 +9,7 @@ import { useUpdateReady } from './update';
 
 const TABS = [
   { page: 'day', href: '#/', label: '記録', Icon: NotebookPen },
-  { page: 'last-year', href: '#/last-year', label: '去年の今ごろ', Icon: History },
+  { page: 'last-year', href: '#/last-year', label: '昨年の今ごろ', Icon: History },
   { page: 'calendar', href: '#/calendar', label: 'カレンダー', Icon: CalendarDays },
   { page: 'settings', href: '#/settings', label: '設定', Icon: Settings },
 ] as const;
@@ -48,7 +48,7 @@ export function App() {
         {TABS.map(({ page, href, label, Icon }) => (
           <a
             key={page}
-            // 過去の日を見ているときは、その日の「去年の今ごろ」を開く。
+            // 過去の日を見ているときは、その日の「昨年の今ごろ」を開く。
             href={page === 'last-year' && route.page === 'day' ? lastYearHref(route.date, today) : href}
             aria-current={route.page === page ? 'page' : undefined}
           >

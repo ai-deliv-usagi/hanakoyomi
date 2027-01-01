@@ -232,12 +232,12 @@ test('別の日に移ると、その日の内容だけを表示・編集する',
   expect((await db.logs.get(today))?.memo).toBe('今日のメモ');
 });
 
-/** 去年の今日から何日ずれた日か。 */
+/** 昨年の今日から何日ずれた日か。 */
 const inLastYear = (offset: number) => addDays(lastYear, offset);
 const photoOn = (date: string) =>
   addPhoto({ date, createdAt: 1, image: new Uint8Array([1]), thumbnail: new Uint8Array([2]) });
 
-test('去年の今ごろのまとめを、記録画面から開ける', async () => {
+test('昨年の今ごろのまとめを、記録画面から開ける', async () => {
   await saveLog({ ...emptyLog(inLastYear(-7)), pain: 2, memo: '払うだけで落ちた' });
   await saveLog({ ...emptyLog(inLastYear(7)), pain: 2 });
   for (const offset of [-9, -8, 8]) await saveLog({ ...emptyLog(inLastYear(offset)), pain: 0 }); // 幅の外は数えない。
@@ -246,8 +246,8 @@ test('去年の今ごろのまとめを、記録画面から開ける', async ()
   await db.weather.bulkPut([-8, -7, 7].map((day) => ({ ...weather, date: inLastYear(day), maxC: [1, 8.2, 11.8][[-8, -7, 7].indexOf(day)]! })));
   const user = userEvent.setup();
   render(<App />);
-  await user.click(await screen.findByRole('link', { name: /去年の今ごろ.*つらい日が多めでした/ }));
-  expect(await screen.findByRole('heading', { level: 1, name: '去年の今ごろ' })).toBeTruthy();
+  await user.click(await screen.findByRole('link', { name: /昨年の今ごろ.*つらい日が多めでした/ }));
+  expect(await screen.findByRole('heading', { level: 1, name: '昨年の今ごろ' })).toBeTruthy();
   expect(screen.getByRole('region', { name: 'まとめ' }).textContent).toBe('最高8〜12℃くらい。つらい日が多めでした。');
 
   // 日ごとの詳しい内容は、写真からその日の記録を開いて見る。
@@ -256,24 +256,24 @@ test('去年の今ごろのまとめを、記録画面から開ける', async ()
   expect(await screen.findByText('払うだけで落ちた')).toBeTruthy();
 });
 
-test('過去の日を見ているときは、その日の「去年の今ごろ」を開く', async () => {
+test('過去の日を見ているときは、その日の「昨年の今ごろ」を開く', async () => {
   const date = addDays(today, -20);
   await saveLog({ ...emptyLog(yearsBefore(date, 1)), pain: 3 });
   window.location.hash = `#/day/${date}`;
   const user = userEvent.setup();
   render(<App />);
   await screen.findByText('この日はどうだった？');
-  await user.click(screen.getByRole('link', { name: '去年の今ごろ' }));
+  await user.click(screen.getByRole('link', { name: '昨年の今ごろ' }));
   const summary = await screen.findByRole('region', { name: 'まとめ' });
   expect(summary.textContent).toContain('かなりつらい日がありました。');
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/^去年の\d+月\d+日ごろ$/);
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/^昨年の\d+月\d+日ごろ$/);
   // もう一度押すと、今日に戻る。
-  await user.click(screen.getByRole('link', { name: '去年の今ごろ' }));
-  await screen.findByRole('heading', { level: 1, name: '去年の今ごろ' });
+  await user.click(screen.getByRole('link', { name: '昨年の今ごろ' }));
+  await screen.findByRole('heading', { level: 1, name: '昨年の今ごろ' });
   await waitFor(() => expect(screen.getByRole('region', { name: 'まとめ' }).textContent).toBe('この時期の記録はまだありません。'));
 });
 
-test('去年のまとめは、花粉と天気がそろってから一度に出す', async () => {
+test('昨年のまとめは、花粉と天気がそろってから一度に出す', async () => {
   const replies: (() => void)[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(
     () => new Promise((resolve) => replies.push(() => resolve(new Response('', { status: 404 })))),
@@ -294,7 +294,7 @@ test('去年のまとめは、花粉と天気がそろってから一度に出�
   expect(screen.getByRole('region', { name: 'コーデ' })).toBeTruthy();
 });
 
-test('去年のコーデを、今日の気温に近い順に並べる', async () => {
+test('昨年のコーデを、今日の気温に近い順に並べる', async () => {
   const weather = { description: '晴れ', minC: 4, windMps: 3, final: true, fetchedAt: Date.now() };
   await db.weather.put({ ...weather, date: today, maxC: 15 });
   const maxes = [5, 22, 14, 9, 16.6, 30, 15.2];
@@ -305,7 +305,7 @@ test('去年のコーデを、今日の気温に近い順に並べる', async ()
   await photoOn(inLastYear(7)); // 気温が分からない日は最後。
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole('link', { name: '去年の今ごろ' }));
+  await user.click(screen.getByRole('link', { name: '昨年の今ごろ' }));
   const looks = await screen.findByRole('region', { name: 'コーデ' });
   expect(within(looks).getByRole('heading').textContent).toBe('今日の最高15°に近い日のコーデ');
   const shown = () =>
@@ -404,10 +404,10 @@ test('地域を変えても、過去の日には天気を取った地域を出�
   await screen.findByRole('button', { name: /^天気.*最低2度$/ });
 });
 
-test('去年の記録がなければ、写真の取り込みを案内する', async () => {
+test('昨年の記録がなければ、写真の取り込みを案内する', async () => {
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole('link', { name: '去年の今ごろ' }));
+  await user.click(screen.getByRole('link', { name: '昨年の今ごろ' }));
   expect(await screen.findByText('この時期の記録はまだありません。')).toBeTruthy();
   expect(screen.getByRole('button', { name: '写真を選ぶ' })).toBeTruthy();
 });
@@ -415,7 +415,7 @@ test('去年の記録がなければ、写真の取り込みを案内する', as
 test('取り込みの結果は、写真が画面に出たあとも読める', async () => {
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole('link', { name: '去年の今ごろ' }));
+  await user.click(screen.getByRole('link', { name: '昨年の今ごろ' }));
   await user.upload(await screen.findByLabelText('取り込む写真'), new File(['x'], 'a.jpg', { type: 'image/jpeg' }));
   await screen.findByText(/1枚は撮影日が分からず/);
   await addPhoto({ date: lastYear, createdAt: 1, image: new Uint8Array([1]), thumbnail: new Uint8Array([2]) });

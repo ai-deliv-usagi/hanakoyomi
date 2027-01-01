@@ -28,7 +28,7 @@ export function dayHref(date: string, today: string): string {
   return date >= today ? '#/' : `#/day/${date}`;
 }
 
-/** 見ている日の「去年の今ごろ」。 */
+/** 見ている日の「昨年の今ごろ」。 */
 export function lastYearHref(date: string, today: string): string {
   return date >= today ? '#/last-year' : `#/last-year/${date}`;
 }
