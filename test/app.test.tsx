@@ -139,7 +139,11 @@ test('シェアは見本を見せ、写真は選んだときだけ入れる', as
   const user = userEvent.setup();
   render(<App />);
   await user.click(screen.getByRole('link', { name: 'カレンダー' }));
-  await user.click(await screen.findByRole('button', { name: 'シェア' }));
+  // 記録を読み終えるまでは押せない。
+  const share = await screen.findByRole<HTMLButtonElement>('button', { name: 'シェア' });
+  await waitFor(() => expect(share.disabled).toBe(false));
+  await user.click(share);
+  expect(screen.getByRole('dialog', { name: 'シェア' })).toBeTruthy();
   await screen.findByRole('img', { name: 'シェアする画像' });
   const photos = () => draw.mock.calls.at(-1)![2].filter((day) => day.photo).length;
   expect(photos()).toBe(0);
