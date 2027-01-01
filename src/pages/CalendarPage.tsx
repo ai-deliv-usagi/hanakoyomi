@@ -5,8 +5,7 @@ import { Face } from '../components/Face';
 import { JpegImage } from '../components/Photos';
 import { ShareDialog } from '../components/ShareDialog';
 import { parseDateKey, toDateKey } from '../data/dates';
-import { db, getPlace } from '../data/db';
-import { shareText } from '../data/shareText';
+import { db } from '../data/db';
 import { PAIN_LABELS, type Photo } from '../data/types';
 import { dayHref } from '../route';
 
@@ -26,15 +25,7 @@ export function CalendarPage({ today }: { today: string }) {
     await db.photos.where('date').between(...inMonth).each((photo) => {
       if (!thumbnails.has(photo.date)) thumbnails.set(photo.date, photo.thumbnail);
     });
-    const text = shareText({
-      today,
-      month: days[0]!,
-      log: await db.logs.get(today),
-      pollen: await db.pollen.get(today),
-      weather: await db.weather.get(today),
-      place: await getPlace(),
-    });
-    return { logs: new Map(logs.map((log) => [log.date, log])), thumbnails, text };
+    return { logs: new Map(logs.map((log) => [log.date, log])), thumbnails };
   }, [days[0]]);
   const [sharing, setSharing] = useState(false);
   const title = `${year}年${month.getMonth() + 1}月`;
@@ -117,7 +108,6 @@ export function CalendarPage({ today }: { today: string }) {
             pain: records.logs.get(date)?.pain ?? null,
             photo: records.thumbnails.get(date),
           }))}
-          text={`${records.text}\n${window.location.origin}${window.location.pathname}`}
           onClose={() => setSharing(false)}
         />
       )}

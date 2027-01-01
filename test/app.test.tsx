@@ -6,9 +6,8 @@ import { addDays, toDateKey, yearsBefore } from '../src/data/dates';
 import { addPhoto, db, saveLog, setPlace } from '../src/data/db';
 import { formatSize } from '../src/data/files';
 import { missingReason } from '../src/data/pollen';
-import { mood, pollenTrend, sameMonth, upcomingMonth, warmth, warmthTrend } from '../src/data/season';
+import { aroundDay, mood, pollenTrend, summarize, warmth } from '../src/data/season';
 import * as shareImage from '../src/data/shareImage';
-import { shareText } from '../src/data/shareText';
 import { emptyLog } from '../src/data/types';
 
 const today = toDateKey(new Date());
@@ -132,6 +131,15 @@ test('未記録からの最初の一歩は「少しつらい」か「元気」',
   expect(status()).toContain('少しつらい');
 });
 
+test('「記録しました」は数秒で消える', async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await face();
+  await user.click(screen.getByRole('button', { name: 'つらいほうへ' }));
+  expect(status()).toBe('少しつらい記録しました');
+  await waitFor(() => expect(status()).toBe('少しつらい'), { timeout: 4000 });
+});
+
 test('シェアは見本を見せ、写真は選んだときだけ入れる', async () => {
   await saveLog({ ...emptyLog(today), pain: 1, symptoms: ['鼻'], memo: '秘密のメモ' });
   await addPhoto({ date: today, createdAt: 1, image: new Uint8Array([1]), thumbnail: new Uint8Array([2]) });
@@ -147,22 +155,15 @@ test('シェアは見本を見せ、写真は選んだときだけ入れる', as
   await screen.findByRole('img', { name: 'シェアする画像' });
   const photos = () => draw.mock.calls.at(-1)![2].filter((day) => day.photo).length;
   expect(photos()).toBe(0);
-  const text = screen.getByText(/^今日は「少しつらい」/).textContent!;
-  expect(text).toContain(window.location.origin);
-  expect(text).not.toMatch(/鼻|秘密/);
+  // 画像も文も、表示している月を指す。URLに index.html や # 以降を付けない。
+  const title = `${today.slice(0, 4)}年${Number(today.slice(5, 7))}月`;
+  expect(draw.mock.calls.at(-1)![0]).toBe(title);
+  expect(draw.mock.calls.at(-1)![3]).toBe(`${window.location.host}/`);
+  expect(screen.getByText(/の顔カレンダー/).textContent).toBe(
+    `${title}の顔カレンダー。はなこよみ\n${window.location.origin}/`,
+  );
   await user.click(screen.getByRole('checkbox', { name: 'コーデ写真も入れる' }));
   await waitFor(() => expect(photos()).toBe(1));
-});
-
-test('シェアの文は言葉だけで、数値を入れない', () => {
-  const log = { ...emptyLog('2027-03-10'), pain: 2 };
-  const pollen = { date: '2027-03-10', cityCode: '13101', count: 35, final: true, fetchedAt: 1 };
-  const weather = { date: '2027-03-10', description: '晴れ', maxC: 15, minC: 4, windMps: 3, final: true, fetchedAt: 1 };
-  const base = { today: '2027-03-10', month: '2027-03-01', log, pollen, weather, place: null };
-  expect(shareText(base)).toBe('今日は「つらい」。晴れ、花粉は「多い」。');
-  expect(shareText({ ...base, pollen: undefined, weather: undefined })).toBe('今日は「つらい」。');
-  expect(shareText({ ...base, month: '2027-02-01' })).toBe('2月のはなこよみ');
-  expect(shareText({ ...base, log: undefined })).toBe('3月のはなこよみ');
 });
 
 test('大きさは実際のファイルに合わせて表す', () => {
@@ -231,28 +232,66 @@ test('別の日に移ると、その日の内容だけを表示・編集する',
   expect((await db.logs.get(today))?.memo).toBe('今日のメモ');
 });
 
-const inLastYear = (day: number) => `${lastYear.slice(0, 7)}-${String(day).padStart(2, '0')}`;
+/** 去年の今日から何日ずれた日か。 */
+const inLastYear = (offset: number) => addDays(lastYear, offset);
 const photoOn = (date: string) =>
   addPhoto({ date, createdAt: 1, image: new Uint8Array([1]), thumbnail: new Uint8Array([2]) });
 
-test('去年の同じ月のまとめを、記録画面から開ける', async () => {
-  await saveLog({ ...emptyLog(inLastYear(2)), pain: 2, memo: '払うだけで落ちた' });
-  await saveLog({ ...emptyLog(inLastYear(28)), pain: 2 });
-  await saveLog({ ...emptyLog(addDays(inLastYear(1), -1)), pain: 0 }); // 前の月は数えない。
-  await photoOn(inLastYear(2));
+test('去年の今ごろのまとめを、記録画面から開ける', async () => {
+  await saveLog({ ...emptyLog(inLastYear(-7)), pain: 2, memo: '払うだけで落ちた' });
+  await saveLog({ ...emptyLog(inLastYear(7)), pain: 2 });
+  for (const offset of [-9, -8, 8]) await saveLog({ ...emptyLog(inLastYear(offset)), pain: 0 }); // 幅の外は数えない。
+  await photoOn(inLastYear(-7));
   const weather = { description: '晴れ', minC: 4, windMps: 3, final: true, fetchedAt: 1 };
-  await db.weather.bulkPut([2, 28].map((day) => ({ ...weather, date: inLastYear(day), maxC: day === 2 ? 8.2 : 11.8 })));
-  const month = Number(lastYear.slice(5, 7));
+  await db.weather.bulkPut([-8, -7, 7].map((day) => ({ ...weather, date: inLastYear(day), maxC: [1, 8.2, 11.8][[-8, -7, 7].indexOf(day)]! })));
   const user = userEvent.setup();
   render(<App />);
-  await user.click(await screen.findByRole('link', { name: new RegExp(`去年の${month}月.*つらい日が多めでした`) }));
-  expect(await screen.findByRole('heading', { level: 1, name: `去年の${month}月` })).toBeTruthy();
-  expect(screen.getByRole('region', { name: 'まとめ' }).textContent).toBe('つらい日が多めでした。最高8〜12℃くらい。');
+  await user.click(await screen.findByRole('link', { name: /去年の今ごろ.*つらい日が多めでした/ }));
+  expect(await screen.findByRole('heading', { level: 1, name: '去年の今ごろ' })).toBeTruthy();
+  expect(screen.getByRole('region', { name: 'まとめ' }).textContent).toBe('最高8〜12℃くらい。つらい日が多めでした。');
 
   // 日ごとの詳しい内容は、写真からその日の記録を開いて見る。
   expect(screen.queryByText('払うだけで落ちた')).toBeNull();
-  await user.click(screen.getByRole('link', { name: /2日.*のコーデ/ }));
+  await user.click(screen.getByRole('link', { name: /のコーデ/ }));
   expect(await screen.findByText('払うだけで落ちた')).toBeTruthy();
+});
+
+test('過去の日を見ているときは、その日の「去年の今ごろ」を開く', async () => {
+  const date = addDays(today, -20);
+  await saveLog({ ...emptyLog(yearsBefore(date, 1)), pain: 3 });
+  window.location.hash = `#/day/${date}`;
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByText('この日はどうだった？');
+  await user.click(screen.getByRole('link', { name: '去年の今ごろ' }));
+  const summary = await screen.findByRole('region', { name: 'まとめ' });
+  expect(summary.textContent).toContain('かなりつらい日がありました。');
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/^去年の\d+月\d+日ごろ$/);
+  // もう一度押すと、今日に戻る。
+  await user.click(screen.getByRole('link', { name: '去年の今ごろ' }));
+  await screen.findByRole('heading', { level: 1, name: '去年の今ごろ' });
+  await waitFor(() => expect(screen.getByRole('region', { name: 'まとめ' }).textContent).toBe('この時期の記録はまだありません。'));
+});
+
+test('去年のまとめは、花粉と天気がそろってから一度に出す', async () => {
+  const replies: (() => void)[] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(
+    () => new Promise((resolve) => replies.push(() => resolve(new Response('', { status: 404 })))),
+  );
+  await setPlace({ cityCode: '13104', prefecture: '東京都', city: '新宿区', latitude: 35.69, longitude: 139.7 });
+  const weather = { description: '晴れ', minC: 4, windMps: 3, final: true, fetchedAt: Date.now() };
+  await db.weather.put({ ...weather, date: inLastYear(1), maxC: 9 });
+  await photoOn(inLastYear(1));
+  window.location.hash = '#/last-year';
+  render(<App />);
+  const summary = await screen.findByRole('region', { name: 'まとめ' });
+  await waitFor(() => expect(replies.length).toBeGreaterThan(0));
+  expect(summary.textContent).toBe('読み込み中…');
+  expect(screen.queryByRole('region', { name: 'コーデ' })).toBeNull();
+  const timer = setInterval(() => replies.splice(0).forEach((reply) => reply()), 5);
+  await waitFor(() => expect(summary.textContent).toContain('最高9℃くらい。'));
+  clearInterval(timer);
+  expect(screen.getByRole('region', { name: 'コーデ' })).toBeTruthy();
 });
 
 test('去年のコーデを、今日の気温に近い順に並べる', async () => {
@@ -260,10 +299,10 @@ test('去年のコーデを、今日の気温に近い順に並べる', async ()
   await db.weather.put({ ...weather, date: today, maxC: 15 });
   const maxes = [5, 22, 14, 9, 16.6, 30, 15.2];
   for (const [i, maxC] of maxes.entries()) {
-    await db.weather.put({ ...weather, date: inLastYear(i + 1), maxC });
-    await photoOn(inLastYear(i + 1));
+    await db.weather.put({ ...weather, date: inLastYear(i - 3), maxC });
+    await photoOn(inLastYear(i - 3));
   }
-  await photoOn(inLastYear(8)); // 気温が分からない日は最後。
+  await photoOn(inLastYear(7)); // 気温が分からない日は最後。
   const user = userEvent.setup();
   render(<App />);
   await user.click(screen.getByRole('link', { name: '去年の今ごろ' }));
@@ -278,34 +317,32 @@ test('去年のコーデを、今日の気温に近い順に並べる', async ()
   expect(shown()).toEqual(['15°', '14°', '17°', '9°', '22°', '5°', '30°', '']);
 });
 
-test('月のまとめの言葉', () => {
-  const days = (values: (day: number) => number) =>
-    Array.from({ length: 31 }, (_, i) => ({ date: `2026-03-${String(i + 1).padStart(2, '0')}`, value: values(i + 1) }));
-  const warm = (values: (day: number) => number) =>
-    warmthTrend(days(values).map(({ date, value }) => ({ date, maxC: value })));
-  expect(warm((day) => 8 + day * 0.4)).toBe('最高は上旬8〜12℃、下旬16〜20℃くらい');
-  expect(warm((day) => 8 + (day % 3))).toBe('最高8〜10℃くらい');
-  expect(warmthTrend([])).toBeNull();
+test('今ごろは前後1週間で、日付とともに1日ずつ動く', () => {
+  const days = aroundDay('2027-01-03', 1);
+  expect([days.length, days[0], days.at(-1)]).toEqual([15, '2025-12-27', '2026-01-10']);
+  expect(aroundDay('2027-01-04', 1)[0]).toBe('2025-12-28');
+  expect(aroundDay('2028-02-29', 1)[7]).toBe('2027-02-28');
+});
 
+test('花粉は量と、増えはじめか減りはじめかを言葉で伝える', () => {
   const levels = ['少ない', 'やや多い', '多い', '非常に多い'];
   const pollen = (values: (day: number) => number) =>
-    pollenTrend(days(values).map(({ date, value }) => ({ date, level: levels[value] ?? null })));
-  expect(pollen((day) => (day > 10 ? 2 : 0))).toBe('花粉は中旬から多くなりました');
-  expect(pollen((day) => (day > 20 ? 0 : 3))).toBe('花粉は中旬まで多めでした');
-  expect(pollen((day) => (day > 10 && day <= 20 ? 2 : 0))).toBe('花粉は中旬に多めでした');
-  expect(pollen((day) => (day > 10 && day <= 20 ? 0 : 2))).toBe('花粉は上旬と下旬に多めでした');
-  expect(pollen(() => 3)).toBe('花粉は1か月を通して多めでした');
+    pollenTrend(Array.from({ length: 15 }, (_, i) => ({ level: levels[values(i)] ?? null })))?.closed;
+  expect(pollen((day) => (day > 7 ? 2 : 0))).toBe('花粉が増えはじめました');
+  expect(pollen((day) => (day > 7 ? 0 : 3))).toBe('花粉が減りはじめました');
+  expect(pollen(() => 3)).toBe('花粉は多めでした');
   expect(pollen((day) => (day === 9 ? 3 : 0))).toBe('花粉が多い日もありました');
   expect(pollen(() => 1)).toBe('花粉はやや多めでした');
   expect(pollen(() => 0)).toBe('花粉は少なめでした');
-  expect(pollen(() => 9)).toBeNull();
+  expect(pollen((day) => (day < 7 ? 9 : 2))).toBe('花粉は多めでした');
+  expect(pollen(() => 9)).toBeUndefined();
 });
 
-test('翌月は、月の残りが1週間を切ってから見せる', () => {
-  expect(sameMonth('2028-02-29', 1)).toHaveLength(28);
-  expect(upcomingMonth('2027-03-24', 1)).toEqual([]);
-  expect(upcomingMonth('2027-03-25', 1)).toHaveLength(30);
-  expect(upcomingMonth('2026-12-31', 1)[0]).toBe('2026-01-01');
+test('まとめは、分かるものだけをつなぐ', () => {
+  const day = { maxC: 8, level: '少ない', pain: 1 };
+  expect(summarize([day, { ...day, maxC: 12 }])).toEqual(['最高8〜12℃くらい。', '花粉は少なめで、少しつらい日が多めでした。']);
+  expect(summarize([{ ...day, pain: null }])).toEqual(['最高8℃くらい。', '花粉は少なめでした。']);
+  expect(summarize([{ maxC: null, level: null, pain: null }])).toEqual([]);
 });
 
 test('まとめの言葉', () => {
@@ -371,7 +408,7 @@ test('去年の記録がなければ、写真の取り込みを案内する', as
   const user = userEvent.setup();
   render(<App />);
   await user.click(screen.getByRole('link', { name: '去年の今ごろ' }));
-  expect(await screen.findByText('この月の記録はまだありません。')).toBeTruthy();
+  expect(await screen.findByText('この時期の記録はまだありません。')).toBeTruthy();
   expect(screen.getByRole('button', { name: '写真を選ぶ' })).toBeTruthy();
 });
 

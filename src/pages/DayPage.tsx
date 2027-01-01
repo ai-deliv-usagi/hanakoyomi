@@ -12,10 +12,13 @@ import { addDays, formatDate } from '../data/dates';
 import { db, deleteDay, getPlace, saveLog } from '../data/db';
 import { attachPhoto } from '../data/photos';
 import { effectivePollen, missingReason, type Missing } from '../data/pollen';
-import { monthNumber, mood, sameMonth } from '../data/season';
+import { aroundDay, mood } from '../data/season';
 import { placeName, emptyLog, POLLEN_KINDS, POLLEN_LEVELS, type DailyLog } from '../data/types';
 import { useObservations } from '../data/useObservations';
 import { dayHref } from '../route';
+
+/** 「記録しました」を出しておく時間。 */
+const NOTICE_MS = 3000;
 
 /** 1日分の入力。日付ごとに key を変えて使い、別の日の入力を持ち越さない。 */
 export function DayPage({ date, today }: { date: string; today: string }) {
@@ -77,12 +80,12 @@ function DayHeader({ date, today, recorded }: { date: string; today: string; rec
   );
 }
 
-/** 去年の同じ月に記録があれば、そのまとめへ案内する。 */
+/** 去年の今ごろに記録があれば、そのまとめへ案内する。 */
 function LastYearLink({ today }: { today: string }) {
-  const month = sameMonth(today, 1);
+  const around = aroundDay(today, 1);
   const found = useLiveQuery(async () => {
-    const logs = await db.logs.where('date').anyOf(month).toArray();
-    const photo = await db.photos.where('date').anyOf(month).first();
+    const logs = await db.logs.where('date').anyOf(around).toArray();
+    const photo = await db.photos.where('date').anyOf(around).first();
     return logs.length > 0 ? { photo, mood: mood(logs.flatMap((log) => log.pain ?? [])) } : null;
   }, [today]);
   if (!found) return null;
@@ -91,7 +94,7 @@ function LastYearLink({ today }: { today: string }) {
     <a className="last-year-link" href="#/last-year">
       {found.photo && <JpegImage bytes={found.photo.thumbnail} alt="" />}
       <span>
-        <strong>去年の{monthNumber(today)}月</strong>
+        <strong>去年の今ごろ</strong>
         <small>{found.mood ?? 'コーデを見る'}</small>
       </span>
       <ChevronRight aria-hidden />
@@ -109,11 +112,19 @@ function DayForm({ initial, previous, today }: { initial: DailyLog; previous: nu
   // なぞる途中で「元気」を通り過ぎただけなら戻せるよう、指を離すまで覚えておく。
   const passing = useRef<string[]>([]);
   const [cleared, setCleared] = useState(false);
+  // 続けて操作したら、最後の操作から数え直して消す。
+  const [savedCount, setSavedCount] = useState(0);
+  const [noticed, setNoticed] = useState(0);
+  useEffect(() => {
+    const timer = setTimeout(() => setNoticed(savedCount), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [savedCount]);
 
   function update(patch: Partial<DailyLog>) {
     const next = { ...latest.current, ...patch };
     latest.current = next;
     setLog(next);
+    setSavedCount((count) => count + 1);
     // IndexedDBは呼び出した順に書き込むので、古い内容で上書きされない。
     saveLog(next).then(
       () => setFailed(false),
@@ -164,7 +175,7 @@ function DayForm({ initial, previous, today }: { initial: DailyLog; previous: nu
         value={log.pain}
         previous={previous}
         isToday={isToday}
-        note={cleared ? '症状を消しました' : undefined}
+        notice={savedCount === noticed || failed ? '' : `記録しました${cleared ? '・症状を消しました' : ''}`}
         onChange={changePain}
         onSettle={() => {
           passing.current = [];

@@ -9,7 +9,8 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      workbox: { globPatterns: ['**/*.{js,css,html,png}'] },
+      injectRegister: false, // 登録と更新の知らせは src/update.ts で行う。
+      workbox: { globPatterns: ['**/*.{js,css,html,png}'], skipWaiting: true, clientsClaim: true },
       manifest: {
         name: 'はなこよみ',
         short_name: 'はなこよみ',

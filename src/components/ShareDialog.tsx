@@ -9,20 +9,21 @@ export function ShareDialog({
   title,
   blanks,
   days,
-  text,
   onClose,
 }: {
   title: string;
   blanks: number;
   days: ShareDay[];
-  text: string;
   onClose: () => void;
 }) {
   const [withPhotos, setWithPhotos] = useState(false);
   const [image, setImage] = useState<{ file: File; url: string }>();
   const [message, setMessage] = useState('');
   // 開いたときの内容で固定し、見本と送る物を必ず一致させる。
-  const [content] = useState({ title, blanks, days, text });
+  const [content] = useState(() => {
+    const url = new URL('./', window.location.href).href; // index.html や # 以降は付けない。
+    return { title, blanks, days, url, text: `${title}の顔カレンダー。はなこよみ\n${url}` };
+  });
 
   useEffect(() => {
     let url = '';
@@ -32,6 +33,7 @@ export function ShareDialog({
       content.title,
       content.blanks,
       content.days.map(({ pain, photo }) => (withPhotos && photo ? { pain, photo } : { pain })),
+      content.url.replace(/^https?:\/\//, ''),
     ).then(
       (blob) => {
         if (!active) return;
