@@ -79,3 +79,15 @@ test('公開中だったひとつ前の版の記録を、消さずに4段階へ�
   expect(await db.settings.count()).toBe(1);
   await db.delete();
 });
+
+test('「元気」と未記録の日に、見えないまま残っていた症状を消す', async () => {
+  const name = 'migration-v4';
+  const old = new Dexie(name);
+  old.version(4).stores({ logs: 'date', photos: '++id, date', weather: 'date', pollen: 'date', settings: 'key' });
+  await old.table('logs').bulkAdd([0, null, 1].map((pain, i) => ({ date: `2026-03-0${i + 1}`, pain, symptoms: ['鼻'], memo: 'メモ' })));
+  old.close();
+  const db = new HanakoyomiDb(name);
+  expect((await db.logs.toArray()).map((log) => log.symptoms)).toEqual([[], [], ['鼻']]);
+  expect((await db.logs.get('2026-03-01'))?.memo).toBe('メモ');
+  await db.delete();
+});

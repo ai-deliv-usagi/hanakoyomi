@@ -1,6 +1,6 @@
 import { parseDateKey } from './dates';
 import { db } from './db';
-import { fromLegacy, LEGACY_SYMPTOM_KEYS, simplify, type LegacySymptom } from './legacy';
+import { fromLegacy, LEGACY_SYMPTOM_KEYS, simplify, withoutHiddenSymptoms, type LegacySymptom } from './legacy';
 import { PAIN_LABELS, type DailyLog, type Photo, type Place, type Pollen, type Weather } from './types';
 
 // 1 は朝昼夜と服薬を細かく記録していた頃の形式（Flutter版を含む）、2 はつらさが6段階で、
@@ -48,7 +48,7 @@ export async function importBackup(text: string): Promise<number> {
   const data = parseBackup(text);
   await db.transaction('rw', tables(), async () => {
     await db.photos.where('date').anyOf(data.logs.map((log) => log.date)).delete();
-    await db.logs.bulkPut(data.logs);
+    await db.logs.bulkPut(data.logs.map(withoutHiddenSymptoms));
     await db.photos.bulkAdd(data.photos);
     await db.pollen.bulkPut(data.pollen);
     await db.weather.bulkPut(data.weather);

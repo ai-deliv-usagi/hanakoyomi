@@ -14,23 +14,32 @@ export function FacePicker({
   value,
   previous,
   isToday,
+  note,
   onChange,
+  onSettle,
 }: {
   value: number | null;
   previous: number | null;
   isToday: boolean;
+  /** 「記録しました」に添える短い知らせ。 */
+  note?: string;
   onChange: (pain: number) => void;
+  /** 指を離すか、ボタンを押し終えたとき。なぞっている途中の段階と区別する。 */
+  onSettle: () => void;
 }) {
   const shown = value ?? previous;
-  // 何も選んでいないときは、真ん中あたりから動かし始める。
-  const from = shown ?? 1;
-  const drag = useRef<{ x: number; from: number; last: number | null } | null>(null);
+  const drag = useRef<{ x: number; from: number | null; last: number | null } | null>(null);
   const moved = useRef(false);
   const section = useNoFling<HTMLElement>(moved);
   const [offset, setOffset] = useState<number | null>(null);
 
+  /** 未記録からは、最初の一歩を「元気」か「少しつらい」にする。 */
+  const target = (from: number | null, direction: number, steps: number) =>
+    Math.max(0, Math.min(LAST, from === null ? (direction > 0 ? Math.max(1, steps) : 0) : from + steps));
+
   function choose(pain: number) {
-    onChange(Math.max(0, Math.min(LAST, pain)));
+    onChange(pain);
+    onSettle();
   }
 
   function move(event: PointerEvent<HTMLElement>) {
@@ -43,14 +52,15 @@ export function FacePicker({
     }
     const steps = Math.round(dx / STEP_PX);
     setOffset(dx - steps * STEP_PX);
-    const pain = Math.max(0, Math.min(LAST, drag.current.from + steps));
+    const pain = target(drag.current.from, dx, steps);
     if (pain === drag.current.last) return;
     drag.current.last = pain;
     navigator.vibrate?.(8);
-    choose(pain);
+    onChange(pain);
   }
 
   function end() {
+    if (drag.current && moved.current) onSettle();
     drag.current = null;
     setOffset(null);
   }
@@ -62,7 +72,7 @@ export function FacePicker({
       aria-label="つらさ"
       onPointerDown={(event) => {
         if (!event.isPrimary) return;
-        drag.current = { x: event.clientX, from, last: value };
+        drag.current = { x: event.clientX, from: shown, last: value };
         moved.current = false;
       }}
       onPointerMove={move}
@@ -95,7 +105,7 @@ export function FacePicker({
         <strong>{value === null ? (isToday ? '今日はどう？' : 'この日はどうだった？') : PAIN_LABELS[value]}</strong>
         <small>
           {value !== null
-            ? '記録しました'
+            ? `記録しました${note ? `・${note}` : ''}`
             : previous === null
               ? '顔を左右になぞって選ぶ'
               : `${isToday ? '昨日' : '前の日'}の「${PAIN_LABELS[previous]}」と同じなら顔をタップ`}
@@ -107,19 +117,19 @@ export function FacePicker({
           className="icon"
           aria-label="楽なほうへ"
           disabled={value === 0}
-          onClick={() => choose(from - 1)}
+          onClick={() => choose(target(shown, -1, -1))}
         >
           <ChevronLeft aria-hidden />
         </button>
         {PAIN_LABELS.map((label, pain) => (
-          <i key={label} className={pain === value ? 'is-current' : ''} />
+          <i key={label} className={pain === value ? 'is-current' : value === null && pain === previous ? 'is-previous' : ''} />
         ))}
         <button
           type="button"
           className="icon"
           aria-label="つらいほうへ"
           disabled={value === LAST}
-          onClick={() => choose(from + 1)}
+          onClick={() => choose(target(shown, 1, 1))}
         >
           <ChevronRight aria-hidden />
         </button>

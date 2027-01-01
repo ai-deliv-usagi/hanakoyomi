@@ -4,7 +4,10 @@ import { expect, test, vi } from 'vitest';
 import { App } from '../src/App';
 import { addDays, toDateKey, yearsBefore } from '../src/data/dates';
 import { addPhoto, db, saveLog } from '../src/data/db';
+import { formatSize } from '../src/data/files';
 import { missingReason } from '../src/data/pollen';
+import * as shareImage from '../src/data/shareImage';
+import { shareText } from '../src/data/shareText';
 import { emptyLog } from '../src/data/types';
 
 const today = toDateKey(new Date());
@@ -89,6 +92,76 @@ test('花粉が出せない理由を区別する', () => {
   expect(missingReason(none, '2027-03-01', true, false)).toBe('花粉データはまだありません');
   expect(missingReason(none, '2027-03-01', false, false)).toBe('花粉データなし');
   expect(missingReason(undefined, '2027-01-01', true, true)).toBe('花粉を取得できませんでした');
+});
+
+test('「元気」にすると症状を消して知らせ、つらい側に戻しても復活しない', async () => {
+  await saveLog({ ...emptyLog(today), pain: 1, symptoms: ['鼻', '目'] });
+  const user = userEvent.setup();
+  render(<App />);
+  await face();
+  await user.click(screen.getByRole('button', { name: '楽なほうへ' }));
+  expect(status()).toContain('症状を消しました');
+  await waitFor(async () => expect(await db.logs.get(today)).toMatchObject({ pain: 0, symptoms: [] }));
+  await user.click(screen.getByRole('button', { name: 'つらいほうへ' }));
+  expect(status()).not.toContain('症状を消しました');
+  await waitFor(async () => expect(await db.logs.get(today)).toMatchObject({ pain: 1, symptoms: [] }));
+});
+
+test('なぞる途中で「元気」を通り過ぎただけなら、症状は残す', async () => {
+  await saveLog({ ...emptyLog(today), pain: 1, symptoms: ['鼻'] });
+  render(<App />);
+  await face();
+  const button = screen.getByRole('button', { name: 'つらさ: 少しつらい' });
+  swipe(button, 200, 140, 200, 260);
+  await waitFor(async () => expect(await db.logs.get(today)).toMatchObject({ pain: 2, symptoms: ['鼻'] }));
+  swipe(button, 300, 180);
+  swipe(button, 100, 160);
+  await waitFor(async () => expect(await db.logs.get(today)).toMatchObject({ pain: 1, symptoms: [] }));
+});
+
+test('未記録からの最初の一歩は「少しつらい」か「元気」', async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await face();
+  await user.click(screen.getByRole('button', { name: 'つらいほうへ' }));
+  expect(status()).toContain('少しつらい');
+  await user.click(screen.getByRole('link', { name: '前の日' }));
+  await screen.findByText('この日はどうだった？');
+  swipe(screen.getByRole('button', { name: 'つらさは未記録' }), 100, 115);
+  expect(status()).toContain('少しつらい');
+});
+
+test('シェアは見本を見せ、写真は選んだときだけ入れる', async () => {
+  await saveLog({ ...emptyLog(today), pain: 1, symptoms: ['鼻'], memo: '秘密のメモ' });
+  await addPhoto({ date: today, createdAt: 1, image: new Uint8Array([1]), thumbnail: new Uint8Array([2]) });
+  const draw = vi.spyOn(shareImage, 'drawMonth').mockResolvedValue(new Blob(['png']));
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole('link', { name: 'カレンダー' }));
+  await user.click(await screen.findByRole('button', { name: 'シェア' }));
+  await screen.findByRole('img', { name: 'シェアする画像' });
+  const photos = () => draw.mock.calls.at(-1)![2].filter((day) => day.photo).length;
+  expect(photos()).toBe(0);
+  const text = screen.getByText(/^今日は「少しつらい」/).textContent!;
+  expect(text).toContain(window.location.origin);
+  expect(text).not.toMatch(/鼻|秘密/);
+  await user.click(screen.getByRole('checkbox', { name: 'コーデ写真も入れる' }));
+  await waitFor(() => expect(photos()).toBe(1));
+});
+
+test('シェアの文は言葉だけで、数値を入れない', () => {
+  const log = { ...emptyLog('2027-03-10'), pain: 2 };
+  const pollen = { date: '2027-03-10', cityCode: '13101', count: 35, final: true, fetchedAt: 1 };
+  const weather = { date: '2027-03-10', description: '晴れ', maxC: 15, minC: 4, windMps: 3, final: true, fetchedAt: 1 };
+  const base = { today: '2027-03-10', month: '2027-03-01', log, pollen, weather, place: null };
+  expect(shareText(base)).toBe('今日は「つらい」。晴れ、花粉は「多い」。');
+  expect(shareText({ ...base, pollen: undefined, weather: undefined })).toBe('今日は「つらい」。');
+  expect(shareText({ ...base, month: '2027-02-01' })).toBe('2月のはなこよみ');
+  expect(shareText({ ...base, log: undefined })).toBe('3月のはなこよみ');
+});
+
+test('大きさは実際のファイルに合わせて表す', () => {
+  expect([3_900, 999_999, 1_240_000].map(formatSize)).toEqual(['4KB', '1000KB', '1.2MB']);
 });
 
 test('なぞらなくても、矢印のボタンで選べる', async () => {
