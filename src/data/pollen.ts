@@ -55,13 +55,14 @@ export function estimateKinds(date: string, place: Place | null): string[] {
   return kinds;
 }
 
-/** 花粉の量が出せない理由。時期外・取得の失敗・まだデータがない、を区別する。 */
-export function missingReason(measured: Pollen | undefined, date: string, isToday: boolean, failed: boolean): string {
-  if (!measured) return failed ? '花粉を取得できませんでした' : '花粉を確認中…';
-  // 観測はおよそ2月から7月まで。秋のブタクサの時期などもあるので、「花粉の時期外」とは書かない。
+/** 花粉の量が出せない理由。 */
+export type Missing = 'loading' | 'failed' | 'off-season' | 'none';
+
+export function missingReason(measured: Pollen | undefined, date: string, failed: boolean): Missing {
+  if (!measured) return failed ? 'failed' : 'loading';
+  // 観測はおよそ2月から7月まで。
   const month = Number(date.slice(5, 7));
-  if (month < 2 || month > 7) return '花粉は観測の時期外';
-  return isToday ? '花粉データはまだありません' : '花粉データなし';
+  return month < 2 || month > 7 ? 'off-season' : 'none';
 }
 
 /** 手で直した内容を優先し、なければ自動の値を使う。 */

@@ -3,16 +3,17 @@ import { Camera, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Chips, LevelPicker } from '../components/Choices';
 import { Dialog } from '../components/Dialog';
-import { Face } from '../components/Face';
 import { FacePicker } from '../components/FacePicker';
 import { PartPicker } from '../components/PartPicker';
 import { JpegImage, PhotoStrip } from '../components/Photos';
 import { PlacePicker } from '../components/PlacePicker';
-import { addDays, formatDate, yearsBefore } from '../data/dates';
+import { WeatherGlance } from '../components/Weather';
+import { addDays, formatDate } from '../data/dates';
 import { db, deleteDay, getPlace, saveLog } from '../data/db';
 import { attachPhoto } from '../data/photos';
-import { effectivePollen, missingReason } from '../data/pollen';
-import { emptyLog, PAIN_LABELS, POLLEN_KINDS, POLLEN_LEVELS, type DailyLog } from '../data/types';
+import { effectivePollen, missingReason, type Missing } from '../data/pollen';
+import { mood, seasonDates, SPAN } from '../data/season';
+import { emptyLog, POLLEN_KINDS, POLLEN_LEVELS, type DailyLog } from '../data/types';
 import { useObservations } from '../data/useObservations';
 import { dayHref } from '../route';
 
@@ -38,61 +39,63 @@ export function DayPage({ date, today }: { date: string; today: string }) {
   return opened ? <DayForm initial={opened.log} previous={opened.previous} today={today} /> : null;
 }
 
-function DateBar({ date, today }: { date: string; today: string }) {
+/** アプリ名と日付の1行。目的の一言は、今日がまだ未記録のときだけ添える。 */
+function DayHeader({ date, today, recorded }: { date: string; today: string; recorded: boolean }) {
   return (
-    <div className="date-bar">
-      <a className="button icon" aria-label="前の日" href={dayHref(addDays(date, -1), today)}>
-        <ChevronLeft aria-hidden />
-      </a>
-      <label>
-        {date === today && '今日 '}
-        {formatDate(date)}
-        <input
-          type="date"
-          aria-label="日付を選ぶ"
-          value={date}
-          max={today}
-          required
-          onClick={(event) => event.currentTarget.showPicker?.()}
-          onChange={(event) => {
-            if (event.target.value && event.target.validity.valid) {
-              window.location.hash = dayHref(event.target.value, today);
-            }
-          }}
-        />
-      </label>
-      {date === today ? (
-        <span className="button icon" />
-      ) : (
-        <a className="button icon" aria-label="次の日" href={dayHref(addDays(date, 1), today)}>
-          <ChevronRight aria-hidden />
+    <header className="day-header">
+      <h1>
+        はなこよみ
+        {date === today && !recorded && <small>花粉症のつらさとコーデの日記</small>}
+      </h1>
+      <div className="date-bar">
+        <a className="button icon" aria-label="前の日" href={dayHref(addDays(date, -1), today)}>
+          <ChevronLeft aria-hidden />
         </a>
-      )}
-    </div>
+        <label>
+          {formatDate(date, today)}
+          <input
+            type="date"
+            aria-label="日付を選ぶ"
+            value={date}
+            max={today}
+            required
+            onClick={(event) => event.currentTarget.showPicker?.()}
+            onChange={(event) => {
+              if (event.target.value && event.target.validity.valid) {
+                window.location.hash = dayHref(event.target.value, today);
+              }
+            }}
+          />
+        </label>
+        {date !== today && (
+          <a className="button icon" aria-label="次の日" href={dayHref(addDays(date, 1), today)}>
+            <ChevronRight aria-hidden />
+          </a>
+        )}
+      </div>
+    </header>
   );
 }
 
-/** 去年の同じ日。記録がなければ、前後2日で近い日を出す。 */
+/** 去年の今ごろに記録があれば、そのまとめへ案内する。 */
 function LastYearLink({ today }: { today: string }) {
   const found = useLiveQuery(async () => {
-    const center = yearsBefore(today, 1);
-    for (const offset of [0, -1, 1, -2, 2]) {
-      const date = addDays(center, offset);
-      const log = await db.logs.get(date);
-      if (log) return { log, offset, photo: await db.photos.where('date').equals(date).first() };
-    }
-    return null;
+    const dates = seasonDates(today, 1);
+    const center = dates[SPAN]!;
+    const logs = await db.logs.where('date').anyOf(dates).toArray();
+    const photos = await db.photos.where('date').anyOf(dates).toArray();
+    const distance = (date: string) => Math.abs(dates.indexOf(date) - dates.indexOf(center));
+    const [photo] = photos.sort((a, b) => distance(a.date) - distance(b.date));
+    return logs.length > 0 ? { photo, mood: mood(logs.flatMap((log) => log.pain ?? [])) } : null;
   }, [today]);
   if (!found) return null;
 
-  const { log, offset, photo } = found;
-  const day = offset === 0 ? '去年の今日' : `去年の${Number(log.date.slice(5, 7))}/${Number(log.date.slice(8))}`;
   return (
     <a className="last-year-link" href="#/last-year">
-      {photo ? <JpegImage bytes={photo.thumbnail} alt="" /> : log.pain !== null && <Face pain={log.pain} />}
+      {found.photo && <JpegImage bytes={found.photo.thumbnail} alt="" />}
       <span>
-        <strong>{log.pain === null ? `${day}の記録` : `${day}は「${PAIN_LABELS[log.pain]}」`}</strong>
-        <small>{log.memo || 'コーデと花粉を見る'}</small>
+        <strong>去年の今ごろ</strong>
+        <small>{found.mood ?? 'コーデを見る'}</small>
       </span>
       <ChevronRight aria-hidden />
     </a>
@@ -149,13 +152,8 @@ function DayForm({ initial, previous, today }: { initial: DailyLog; previous: nu
 
   return (
     <div className={`day-page ${log.pain === null ? '' : `pain-${log.pain}`}`}>
-      {isToday && (
-        <h1 className="brand">
-          はなこよみ<small>花粉症のつらさとコーデの日記</small>
-        </h1>
-      )}
-      <DateBar date={log.date} today={today} />
-      <PollenLine log={log} today={today} update={update} />
+      <DayHeader date={log.date} today={today} recorded={log.pain !== null} />
+      <Surroundings log={log} today={today} update={update} />
       {isToday ? (
         <LastYearLink today={today} />
       ) : (
@@ -208,8 +206,15 @@ function DayForm({ initial, previous, today }: { initial: DailyLog; previous: nu
   );
 }
 
-/** 花粉と天気の自動入力。1行だけ見せ、違うときにタップして直す。 */
-function PollenLine({
+const MISSING_LABEL: Record<Missing, string> = {
+  loading: '確認中…',
+  failed: '取得できませんでした',
+  'off-season': '観測の時期外',
+  none: 'データなし',
+};
+
+/** 花粉と天気の自動入力。1行ずつ静かに見せ、タップでそれぞれの詳細を開く。 */
+function Surroundings({
   log,
   today,
   update,
@@ -220,7 +225,7 @@ function PollenLine({
 }) {
   const { date } = log;
   const isToday = date === today;
-  const [editing, setEditing] = useState(false);
+  const [opened, setOpened] = useState<'pollen' | 'weather' | null>(null);
   const [manual, setManual] = useState(false);
   const saved = useLiveQuery(
     async () => ({ place: await getPlace(), pollen: await db.pollen.get(date), weather: await db.weather.get(date) }),
@@ -231,36 +236,46 @@ function PollenLine({
     isToday ? [0, -1, -2, -3, -4, -5, -6].map((offset) => addDays(today, offset)) : [date],
     saved?.place?.cityCode,
   );
-  if (!saved) return <div className="pollen-line" />;
+  if (!saved) return <div className="surroundings" />;
 
   const { place, weather } = saved;
   const pollen = effectivePollen(log, saved.pollen, date, place);
   const edited = log.pollenKinds !== null || log.pollenLevel !== null;
-  const reason = missingReason(saved.pollen, date, isToday, failed);
+  const reason = missingReason(saved.pollen, date, failed);
+  const reasonLabel = reason === 'none' && isToday ? 'まだデータがありません' : MISSING_LABEL[reason];
   // 自動の値がない日は理由だけを伝え、手で入れたい人だけが入力欄を開く。
   const showInputs = pollen.count !== null || edited || manual;
   const close = () => {
-    setEditing(false);
+    setOpened(null);
     setManual(false);
   };
-  const summary = [
-    pollen.level
-      ? `${pollen.kinds.join('・') || '花粉'} ${pollen.level}`
-      : log.pollenKinds?.length
-        ? log.pollenKinds.join('・')
-        : reason,
-    weather && `${weather.description} ${Math.round(weather.maxC)}℃/${Math.round(weather.minC)}℃`,
-  ]
-    .filter(Boolean)
-    .join('・');
   return (
-    <>
-      <button type="button" className="pollen-line" onClick={() => setEditing(true)}>
-        {place || edited ? summary : '地域を選ぶと、花粉と天気が自動で入ります'}
+    <div className="surroundings">
+      <button type="button" className="pollen-line" onClick={() => setOpened('pollen')}>
+        <span className="row-label">花粉</span>
+        <span className="row-value">
+          {pollen.level
+            ? `${pollen.kinds.join('・')} ${pollen.level}`
+            : log.pollenKinds?.length
+              ? log.pollenKinds.join('・')
+              : place
+                ? reasonLabel
+                : '地域を選ぶと自動で表示'}
+        </span>
         <ChevronRight aria-hidden />
       </button>
-      {editing && (
-        <Dialog title="花粉と天気" onClose={close}>
+      {place && (
+        <button type="button" className="weather-line" onClick={() => setOpened('weather')}>
+          <span className="row-label">天気</span>
+          <span className="row-value">
+            {weather ? <WeatherGlance weather={weather} /> : MISSING_LABEL[failed ? 'failed' : 'loading']}
+          </span>
+          <ChevronRight aria-hidden />
+        </button>
+      )}
+
+      {opened === 'pollen' && (
+        <Dialog title="花粉" onClose={close}>
           {!place && (
             <div className="notice">
               <p>地域を選ぶと、花粉の量と天気が自動で入ります。</p>
@@ -268,7 +283,7 @@ function PollenLine({
             </div>
           )}
           {pollen.count === null && place && (
-            <p>{reason === '花粉は観測の時期外' ? '花粉の観測の時期ではありません（例年およそ2〜7月）。' : reason}</p>
+            <p>{reason === 'off-season' ? '観測の時期ではありません（例年およそ2〜7月）。' : reasonLabel}</p>
           )}
           {showInputs ? (
             <>
@@ -295,11 +310,6 @@ function PollenLine({
               {pollen.count}個・種類は時期からの推定
             </p>
           )}
-          {weather && (
-            <p className="muted">
-              {weather.description} 最高{Math.round(weather.maxC)}℃・最低{Math.round(weather.minC)}℃
-            </p>
-          )}
           <div className="actions">
             {edited && (
               <button type="button" className="text" onClick={() => update({ pollenKinds: null, pollenLevel: null })}>
@@ -312,7 +322,29 @@ function PollenLine({
           </div>
         </Dialog>
       )}
-    </>
+      {opened === 'weather' && place && (
+        <Dialog title="天気" onClose={close}>
+          {weather ? (
+            <>
+              <WeatherGlance weather={weather} />
+              <p className="muted">
+                {place.city}・風は最大{Math.round(weather.windMps)}m/s
+              </p>
+            </>
+          ) : (
+            <p>{MISSING_LABEL[failed ? 'failed' : 'loading']}</p>
+          )}
+          <div className="actions">
+            <a className="button text" href="#/settings">
+              地域を変える
+            </a>
+            <button type="button" className="primary" onClick={close}>
+              閉じて戻る
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </div>
   );
 }
 

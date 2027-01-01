@@ -22,10 +22,10 @@ export function shareText({
     return `${Number(month.slice(5, 7))}月のはなこよみ`;
   }
   const { level } = effectivePollen(log, pollen, today, place);
-  const reason = pollen && missingReason(pollen, today, true, false);
+  const reason = pollen && missingReason(pollen, today, false);
   const around = [
     weather?.description,
-    level ? `花粉は「${level}」` : reason === '花粉は観測の時期外' ? reason : null,
+    level ? `花粉は「${level}」` : reason === 'off-season' ? '花粉は観測の時期外' : null,
   ].filter(Boolean);
   return `今日は「${PAIN_LABELS[log.pain]}」。${around.length > 0 ? `${around.join('、')}。` : ''}`;
 }

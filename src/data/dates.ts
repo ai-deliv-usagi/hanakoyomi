@@ -30,9 +30,11 @@ export function formatDay(key: string): string {
   return `${date.getMonth() + 1}月${date.getDate()}日（${WEEKDAYS[date.getDay()]}）`;
 }
 
-export function formatDate(key: string): string {
+/** 1/1（金）。今年でなければ年も付ける。 */
+export function formatDate(key: string, today: string): string {
   const date = parseDateKey(key)!;
-  return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()} (${WEEKDAYS[date.getDay()]})`;
+  const year = key.slice(0, 4) === today.slice(0, 4) ? '' : `${date.getFullYear()}/`;
+  return `${year}${date.getMonth() + 1}/${date.getDate()}（${WEEKDAYS[date.getDay()]}）`;
 }
 
 /** HH:MM */
