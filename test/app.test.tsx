@@ -3,9 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import { App } from '../src/App';
 import { addDays, toDateKey, yearsBefore } from '../src/data/dates';
-import { addPhoto, db, saveLog } from '../src/data/db';
+import { addPhoto, db, saveLog, setPlace } from '../src/data/db';
 import { formatSize } from '../src/data/files';
 import { missingReason } from '../src/data/pollen';
+import { compareWarmth, mood, warmth } from '../src/data/season';
 import * as shareImage from '../src/data/shareImage';
 import { shareText } from '../src/data/shareText';
 import { emptyLog } from '../src/data/types';
@@ -73,13 +74,13 @@ test('地域を選んだら閉じ、花粉がない理由を出して、手入�
   );
   const user = userEvent.setup();
   render(<App />);
-  await user.click(await screen.findByRole('button', { name: /地域を選ぶと/ }));
+  await user.click(await screen.findByRole('button', { name: /地域を選ぶと自動で表示/ }));
   await screen.findByRole('option', { name: '東京都' });
   await user.selectOptions(screen.getByLabelText('都道府県'), '東京都');
   await user.selectOptions(screen.getByLabelText('市区町村'), '新宿区');
   await waitFor(() => expect(screen.queryByRole('dialog', { hidden: true })).toBeNull());
 
-  await user.click(await screen.findByRole('button', { name: /花粉は観測の時期外|花粉データはまだありません/ }));
+  await user.click(await screen.findByRole('button', { name: /^花粉 ?(観測の時期外|まだデータがありません)/ }));
   expect(screen.queryByRole('button', { name: '非常に多い' })).toBeNull();
   await user.click(screen.getByRole('button', { name: /自分で入れる/ }));
   await user.click(screen.getByRole('button', { name: '非常に多い' }));
@@ -88,10 +89,10 @@ test('地域を選んだら閉じ、花粉がない理由を出して、手入�
 
 test('花粉が出せない理由を区別する', () => {
   const none = { date: '', cityCode: '13101', count: null, final: false, fetchedAt: 1 };
-  expect(missingReason(none, '2027-01-01', true, false)).toBe('花粉は観測の時期外');
-  expect(missingReason(none, '2027-03-01', true, false)).toBe('花粉データはまだありません');
-  expect(missingReason(none, '2027-03-01', false, false)).toBe('花粉データなし');
-  expect(missingReason(undefined, '2027-01-01', true, true)).toBe('花粉を取得できませんでした');
+  expect(missingReason(none, '2027-01-01', false)).toBe('off-season');
+  expect(missingReason(none, '2027-03-01', false)).toBe('none');
+  expect(missingReason(undefined, '2027-01-01', true)).toBe('failed');
+  expect(missingReason(undefined, '2027-01-01', false)).toBe('loading');
 });
 
 test('「元気」にすると症状を消して知らせ、つらい側に戻しても復活しない', async () => {
@@ -233,13 +234,13 @@ test('去年の今日のコーデとつらさを、記録画面から開ける',
   await db.pollen.put({ date: lastYear, cityCode: '13101', count: 35, final: true, fetchedAt: 1 });
   const user = userEvent.setup();
   render(<App />);
-  await user.click(await screen.findByRole('link', { name: /去年の今日は「つらい」/ }));
+  await user.click(await screen.findByRole('link', { name: /去年の今ごろ.*つらい日がありました/ }));
   expect(await screen.findByRole('img', { name: /のコーデ/ })).toBeTruthy();
   expect(screen.getByRole('region', { name: 'つらさ' }).textContent).toMatch(/つらい.*鼻/);
   expect(screen.getByRole('region', { name: '花粉' }).textContent).toContain('実測35個');
   expect(screen.getByText('払うだけで落ちた')).toBeTruthy();
 
-  await user.click(within(screen.getByRole('group', { name: '前後の日' })).getAllByRole('button')[3]!);
+  await user.click(within(screen.getByRole('group', { name: '前後の日' })).getAllByRole('button')[4]!);
   expect(await screen.findByText('翌日')).toBeTruthy();
 });
 
@@ -256,12 +257,12 @@ test('去年の日々をなぞってめくれて、写真がある気温の近�
     await addPhoto({ date, createdAt: 1, image: new Uint8Array([1]), thumbnail: new Uint8Array([2]) });
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole('link', { name: '去年の今日' }));
+  await user.click(screen.getByRole('link', { name: '去年の今ごろ' }));
   const photo = await screen.findByRole('img', { name: /のコーデ/ });
   const selected = () =>
     within(screen.getByRole('group', { name: '前後の日' }))
       .getAllByRole('button')
-      .findIndex((button) => button.getAttribute('aria-pressed') === 'true') - 2;
+      .findIndex((button) => button.getAttribute('aria-pressed') === 'true') - 3;
 
   swipe(photo, 200, 170);
   expect(selected()).toBe(0);
@@ -270,17 +271,76 @@ test('去年の日々をなぞってめくれて、写真がある気温の近�
   swipe(screen.getByRole('region', { name: 'つらさ' }), 100, 200);
   expect(selected()).toBe(0);
 
-  await user.click(screen.getByRole('button', { name: /^気温が近い/ }));
+  await user.click(screen.getByRole('button', { name: /気温が近い/ }));
   expect(selected()).toBe(2);
-  expect(screen.getByText(/この日が近い気温です/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /気温が近い/ })).toBeNull();
   swipe(screen.getByRole('region', { name: 'つらさ' }), 200, 50);
-  expect(selected()).toBe(2); // 端の先にはめくらない。
+  expect(selected()).toBe(3);
+  swipe(screen.getByRole('region', { name: 'つらさ' }), 200, 50);
+  expect(selected()).toBe(3); // 端の先にはめくらない。
+});
+
+test('去年の今ごろは、気温の幅と言葉でまとめる', async () => {
+  const weather = { description: '晴れ', minC: 4, windMps: 3, final: true, fetchedAt: Date.now() };
+  await db.weather.bulkPut([
+    { ...weather, date: today, maxC: 15 },
+    { ...weather, date: addDays(lastYear, -3), maxC: 8.2 },
+    { ...weather, date: addDays(lastYear, 3), maxC: 11.8 },
+    { ...weather, date: addDays(lastYear, 4), maxC: 30 }, // 範囲の外
+  ]);
+  for (const [days, pain] of [[-3, 1], [1, 1], [2, 0]] as const) await saveLog({ ...emptyLog(addDays(lastYear, days)), pain });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole('link', { name: '去年の今ごろ' }));
+  const summary = await screen.findByRole('region', { name: 'まとめ' });
+  expect(summary.textContent).toBe('最高8〜12℃くらい。少しつらい日が多めでした。今日は去年よりあたたかめです。');
+  const center = screen.getByRole('button', { name: /今日と同じ日/ });
+  expect(center.getAttribute('aria-pressed')).toBe('true');
+});
+
+test('まとめの言葉', () => {
+  expect([[], [0], [1, 1, 3], [0, 2], [1, 3]].map(mood)).toEqual([
+    null,
+    '元気な日がありました',
+    '少しつらい日が多めでした',
+    '元気な日も、つらい日もありました',
+    'つらい日がありました',
+  ]);
+  expect([[], [10.2], [-1, 3]].map(warmth)).toEqual([null, '最高10℃くらい', '最高-1〜3℃くらい']);
+  expect([2, 9, 20].map((max) => compareWarmth(max, [8, 12]))).toEqual(['今日は去年より寒め', '今日も同じくらい', '今日は去年よりあたたかめ']);
+});
+
+test('目的の一言は、今日が未記録のときだけ出す', async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await face();
+  const title = screen.getByRole('heading', { level: 1 });
+  expect(title.textContent).toBe('はなこよみ花粉症のつらさとコーデの日記');
+  await user.click(screen.getByRole('button', { name: 'つらいほうへ' }));
+  expect(title.textContent).toBe('はなこよみ');
+  await user.click(screen.getByRole('link', { name: '前の日' }));
+  await screen.findByText('この日はどうだった？');
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('はなこよみ');
+});
+
+test('花粉と天気は別の行で、それぞれの詳細を開く', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 404 }));
+  await setPlace({ cityCode: '13104', prefecture: '東京都', city: '新宿区', latitude: 35.69, longitude: 139.7 });
+  await db.pollen.put({ date: today, cityCode: '13104', count: 35, final: false, fetchedAt: Date.now() });
+  await db.weather.put({ date: today, description: '霧雨', maxC: 15, minC: 2, windMps: 3, final: false, fetchedAt: Date.now() });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole('button', { name: /^天気 ?霧雨 ?最高15度、最低2度/ }));
+  expect(screen.getByRole('dialog', { name: '天気' }).textContent).toContain('新宿区');
+  await user.click(screen.getByRole('button', { name: '閉じて戻る' }));
+  await user.click(screen.getByRole('button', { name: /^花粉.*多い$/ }));
+  expect(screen.getByRole('dialog', { name: '花粉' }).textContent).toContain('実測');
 });
 
 test('去年の記録がなければ、写真の取り込みを案内する', async () => {
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole('link', { name: '去年の今日' }));
+  await user.click(screen.getByRole('link', { name: '去年の今ごろ' }));
   expect(await screen.findByText('この日の記録はありません。')).toBeTruthy();
   expect(screen.getByRole('button', { name: '写真を選ぶ' })).toBeTruthy();
 });
@@ -288,7 +348,7 @@ test('去年の記録がなければ、写真の取り込みを案内する', as
 test('取り込みの結果は、写真が画面に出たあとも読める', async () => {
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole('link', { name: '去年の今日' }));
+  await user.click(screen.getByRole('link', { name: '去年の今ごろ' }));
   await user.upload(await screen.findByLabelText('取り込む写真'), new File(['x'], 'a.jpg', { type: 'image/jpeg' }));
   await screen.findByText(/1枚は撮影日が分からず/);
   await addPhoto({ date: lastYear, createdAt: 1, image: new Uint8Array([1]), thumbnail: new Uint8Array([2]) });
