@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import { fromLegacy, simplify, type DetailedLog, type LegacyLog } from './legacy';
+import { fromLegacy, simplify, withoutHiddenSymptoms, type DetailedLog, type LegacyLog } from './legacy';
 import { emptyLog, type DailyLog, type Photo, type Place, type Pollen, type Weather } from './types';
 
 export class HanakoyomiDb extends Dexie {
@@ -35,6 +35,11 @@ export class HanakoyomiDb extends Dexie {
           ref.value = simplify(value as DetailedLog);
         }),
       );
+    this.version(5).upgrade((tx) =>
+      tx.table('logs').toCollection().modify((value, ref) => {
+        ref.value = withoutHiddenSymptoms(value as DailyLog);
+      }),
+    );
   }
 }
 

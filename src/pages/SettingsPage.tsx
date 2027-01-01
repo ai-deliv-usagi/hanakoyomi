@@ -4,6 +4,7 @@ import { Dialog } from '../components/Dialog';
 import { PhotoImport } from '../components/PhotoImport';
 import { PlacePicker } from '../components/PlacePicker';
 import { BackupError, exportBackup, importBackup } from '../data/backup';
+import { formatSize, saveFile } from '../data/files';
 import { toDateKey } from '../data/dates';
 
 export function SettingsPage() {
@@ -109,8 +110,7 @@ function BackupSection() {
         // 共有画面はタップ直後にしか開けないため、準備と保存でタップを分けている。
         <Dialog title="バックアップの準備ができました" onClose={() => setExported(null)}>
           <p>
-            大きさは約{Math.ceil(exported.size / 1024 / 1024)}
-            MBです。体調の記録と写真が含まれるので、保存先に注意してください。
+            大きさは{formatSize(exported.size)}です。体調の記録と写真が含まれるので、保存先に注意してください。
           </p>
           <div className="actions">
             <button
@@ -128,22 +128,4 @@ function BackupSection() {
       )}
     </section>
   );
-}
-
-/** スマホでは共有画面（「ファイルに保存」など）を、それ以外ではダウンロードを使う。 */
-async function saveFile(file: File): Promise<void> {
-  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file] });
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === 'AbortError')) throw error;
-    }
-    return;
-  }
-  const url = URL.createObjectURL(file);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = file.name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

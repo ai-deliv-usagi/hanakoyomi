@@ -7,6 +7,9 @@ export interface DetailedLog extends DailyLog {
   extras: string[];
 }
 
+/** 「元気」と未記録の日は症状を画面に出さないので、見えないまま残さない。 */
+export const withoutHiddenSymptoms = (log: DailyLog): DailyLog => (log.pain ? log : { ...log, symptoms: [] });
+
 const PART_OF_SYMPTOM: Record<string, string> = {
   くしゃみ: '鼻',
   鼻水: '鼻',

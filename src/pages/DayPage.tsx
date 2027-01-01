@@ -106,6 +106,9 @@ function DayForm({ initial, previous, today }: { initial: DailyLog; previous: nu
   const isToday = log.date === today;
   // 続けて操作されても、画面の更新を待たずに最新の内容へ重ねる。
   const latest = useRef(log);
+  // なぞる途中で「元気」を通り過ぎただけなら戻せるよう、指を離すまで覚えておく。
+  const passing = useRef<string[]>([]);
+  const [cleared, setCleared] = useState(false);
 
   function update(patch: Partial<DailyLog>) {
     const next = { ...latest.current, ...patch };
@@ -116,6 +119,19 @@ function DayForm({ initial, previous, today }: { initial: DailyLog; previous: nu
       () => setFailed(false),
       () => setFailed(true),
     );
+  }
+
+  /** 「元気」なら症状も消す。画面に出ない症状を残さない。 */
+  function changePain(pain: number) {
+    const { symptoms } = latest.current;
+    if (pain === 0) {
+      if (symptoms.length > 0) passing.current = symptoms;
+      update({ pain, symptoms: [] });
+    } else {
+      update({ pain, symptoms: symptoms.length > 0 ? symptoms : passing.current });
+      passing.current = [];
+    }
+    setCleared(passing.current.length > 0);
   }
 
   async function removeDay() {
@@ -149,7 +165,16 @@ function DayForm({ initial, previous, today }: { initial: DailyLog; previous: nu
       )}
       {failed && <p role="alert">保存できませんでした。もう一度入力するか、ページを開き直してください。</p>}
 
-      <FacePicker value={log.pain} previous={previous} isToday={isToday} onChange={(pain) => update({ pain })} />
+      <FacePicker
+        value={log.pain}
+        previous={previous}
+        isToday={isToday}
+        note={cleared ? '症状を消しました' : undefined}
+        onChange={changePain}
+        onSettle={() => {
+          passing.current = [];
+        }}
+      />
       {log.pain !== null && log.pain > 0 && (
         <PartPicker selected={log.symptoms} onChange={(symptoms) => update({ symptoms })} />
       )}
