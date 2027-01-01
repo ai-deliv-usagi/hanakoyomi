@@ -4,6 +4,7 @@ import { expect, test, vi } from 'vitest';
 import { App } from '../src/App';
 import { addDays, toDateKey, yearsBefore } from '../src/data/dates';
 import { addPhoto, db, saveLog } from '../src/data/db';
+import { missingReason } from '../src/data/pollen';
 import { emptyLog } from '../src/data/types';
 
 const today = toDateKey(new Date());
@@ -30,7 +31,7 @@ test('顔をなぞってつらさを記録し、開き直しても残る', async
   expect(status()).toContain('今日はどう？');
   expect(screen.queryByRole('button', { name: '鼻' })).toBeNull();
 
-  swipe(screen.getByRole('button', { name: /で記録$/ }), 100, 130, 200, 330);
+  swipe(screen.getByRole('button', { name: 'つらさは未記録' }), 100, 130, 200, 330);
   expect(status()).toContain('かなりつらい');
   swipe(screen.getByRole('button', { name: /^つらさ: / }), 300, 240);
   expect(status()).toContain('つらい記録しました');
@@ -48,11 +49,46 @@ test('昨日と同じなら、顔をタップするだけで記録できる', as
   await saveLog({ ...emptyLog(yesterday), pain: 3 });
   render(<App />);
   await face();
-  expect(status()).toContain('昨日と同じなら顔をタップ');
+  expect(status()).toContain('昨日の「かなりつらい」と同じなら顔をタップ');
   expect((await db.logs.get(today))?.pain).toBeUndefined();
   const button = screen.getByRole('button', { name: '「かなりつらい」で記録' });
   swipe(button, 200, 204);
   await waitFor(async () => expect((await db.logs.get(today))?.pain).toBe(3));
+});
+
+test('未記録の顔はどの段階にも見せず、タップしても記録しない', async () => {
+  render(<App />);
+  await face();
+  swipe(screen.getByRole('button', { name: 'つらさは未記録' }), 200, 203);
+  expect(status()).toContain('今日はどう？');
+  expect(await db.logs.count()).toBe(0);
+});
+
+test('地域を選んだら閉じ、花粉がない理由を出して、手入力は任意にする', async () => {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+    String(input).includes('weathernews') ? new Response('', { status: 404 }) : Promise.reject(new TypeError('offline')),
+  );
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole('button', { name: /地域を選ぶと/ }));
+  await screen.findByRole('option', { name: '東京都' });
+  await user.selectOptions(screen.getByLabelText('都道府県'), '東京都');
+  await user.selectOptions(screen.getByLabelText('市区町村'), '新宿区');
+  await waitFor(() => expect(screen.queryByRole('dialog', { hidden: true })).toBeNull());
+
+  await user.click(await screen.findByRole('button', { name: /花粉は観測の時期外|花粉データはまだありません/ }));
+  expect(screen.queryByRole('button', { name: '非常に多い' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: /自分で入れる/ }));
+  await user.click(screen.getByRole('button', { name: '非常に多い' }));
+  await waitFor(async () => expect((await db.logs.get(today))?.pollenLevel).toBe('非常に多い'));
+});
+
+test('花粉が出せない理由を区別する', () => {
+  const none = { date: '', cityCode: '13101', count: null, final: false, fetchedAt: 1 };
+  expect(missingReason(none, '2027-01-01', true, false)).toBe('花粉は観測の時期外');
+  expect(missingReason(none, '2027-03-01', true, false)).toBe('花粉データはまだありません');
+  expect(missingReason(none, '2027-03-01', false, false)).toBe('花粉データなし');
+  expect(missingReason(undefined, '2027-01-01', true, true)).toBe('花粉を取得できませんでした');
 });
 
 test('なぞらなくても、矢印のボタンで選べる', async () => {

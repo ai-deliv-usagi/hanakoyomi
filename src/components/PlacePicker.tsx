@@ -5,7 +5,7 @@ import { getPlace, setPlace } from '../data/db';
 import { loadPlaces, nearestPlace } from '../data/places';
 import type { Place } from '../data/types';
 
-export function PlacePicker() {
+export function PlacePicker({ onChosen }: { onChosen?: () => void }) {
   const place = useLiveQuery(getPlace);
   const [places, setPlaces] = useState<Place[]>([]);
   const [prefecture, setPrefecture] = useState('');
@@ -22,6 +22,7 @@ export function PlacePicker() {
     try {
       await setPlace(next);
       setPrefecture('');
+      onChosen?.();
     } catch {
       setError('地域を保存できませんでした。');
     }

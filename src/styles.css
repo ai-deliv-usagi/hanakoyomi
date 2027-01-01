@@ -124,9 +124,15 @@ body { transition: background-color 0.2s; }
   display: flex;
   flex-direction: column;
   gap: 8px;
+  --other: 196px;
   min-height: calc(100dvh - 76px - max(12px, env(safe-area-inset-top)) - env(safe-area-inset-bottom));
 }
+/* 去年の記録の帯が出る日は、その分だけ顔を小さくする。 */
+.day-page:has(.last-year-link) { --other: 258px; }
 .day-page > * { flex: none; }
+.brand { display: flex; align-items: baseline; justify-content: center; gap: 8px; margin-bottom: -4px; font-size: 1rem; line-height: 1.3; white-space: nowrap; }
+.brand small { color: var(--text); font-size: 0.78rem; font-weight: 400; }
+.manual { justify-self: start; padding-left: 0; font-size: 0.86rem; text-decoration: underline; }
 .day-page .date-bar { margin: -6px 0; }
 .pollen-line { align-self: center; min-height: 44px; max-width: 100%; margin-top: -8px; padding: 4px 8px; font-size: 0.92rem; }
 .pollen-line svg { width: 16px; height: 16px; }
@@ -146,7 +152,7 @@ body { transition: background-color 0.2s; }
   cursor: grab;
 }
 .face-button { padding: 0; border-radius: 50%; cursor: inherit; touch-action: pan-y; transition: transform 0.2s, opacity 0.2s; }
-.face-button .face { width: clamp(96px, calc(54dvh - 232px), 240px); height: auto; aspect-ratio: 1; pointer-events: none; }
+.face-button .face { width: clamp(96px, calc(54dvh - var(--other)), 240px); height: auto; aspect-ratio: 1; pointer-events: none; }
 .face-button.is-unset { opacity: 0.55; }
 .face-picker p { text-align: center; }
 .face-picker strong { display: block; font-size: 1.6rem; line-height: 1.3; }
