@@ -4,6 +4,7 @@ import { Face } from '../components/Face';
 import { PhotoImport } from '../components/PhotoImport';
 import { JpegImage, PhotoStrip } from '../components/Photos';
 import { PlacePicker } from '../components/PlacePicker';
+import { Swipe } from '../components/Swipe';
 import { addDays, formatDay, yearsBefore } from '../data/dates';
 import { db, getPlace } from '../data/db';
 import { effectivePollen } from '../data/pollen';
@@ -55,12 +56,13 @@ export function LastYearPage({ today }: { today: string }) {
   const pain = day.log?.pain ?? null;
   const ago = years === 1 ? '去年' : `${years}年前`;
 
-  // 服選びの参考になるよう、今日と最高気温がいちばん近い日を示す。
-  const closest =
-    todayWeather &&
-    days
-      .filter((item) => item.weather)
-      .sort((a, b) => Math.abs(a.weather!.maxC - todayWeather.maxC) - Math.abs(b.weather!.maxC - todayWeather.maxC))[0];
+  // 服選びの参考になるよう、写真がある日のうち、今日と最高気温がいちばん近い日を示す。
+  const gap = (item: (typeof days)[number]) => Math.abs(Math.round(item.weather!.maxC) - Math.round(todayWeather!.maxC));
+  const comparable = todayWeather ? days.filter((item) => item.weather && item.photos.length > 0) : [];
+  const smallest = Math.min(...comparable.map(gap));
+  const nearest = comparable.filter((item) => gap(item) === smallest);
+  // 同じ近さなら、見ている日、去年の今日の順に優先する。
+  const closest = nearest.find((item) => item.date === date) ?? nearest.find((item) => item.date === center) ?? nearest[0];
 
   return (
     <>
@@ -95,37 +97,49 @@ export function LastYearPage({ today }: { today: string }) {
         ))}
       </div>
       {todayWeather && (
-        <p className="muted">
+        <div className="closest">
           今日の最高気温は{Math.round(todayWeather.maxC)}℃
-          {closest && `。いちばん近いのは${Number(closest.date.slice(5, 7))}/${Number(closest.date.slice(8))}です`}
-        </p>
+          {closest?.date === date && '。この日が近い気温です'}
+          {closest && closest.date !== date && (
+            <button type="button" className="text" onClick={() => setOffset(OFFSETS[days.indexOf(closest)]!)}>
+              気温が近い{formatDay(closest.date)}を見る
+            </button>
+          )}
+        </div>
       )}
       {failed && <p role="alert">花粉と天気を取得できませんでした。</p>}
 
-      {photo ? (
-        <figure className="outfit">
-          <JpegImage bytes={photo.image} alt={`${formatDay(date)}のコーデ`} />
-        </figure>
-      ) : (
-        <section className="card" aria-label="写真なし">
-          <p>{day.log ? 'この日の写真はありません。' : 'この日の記録はありません。'}</p>
-        </section>
-      )}
+      <Swipe
+        canTurn={(step) => Math.abs(offset + step) <= 2}
+        onTurn={(step) => setOffset((value) => value + step)}
+      >
+        <div className={photo ? 'outfit' : 'outfit is-empty'}>
+          {photo ? (
+            <JpegImage bytes={photo.image} alt={`${formatDay(date)}のコーデ`} />
+          ) : (
+            <p>{day.log ? 'この日の写真はありません。' : 'この日の記録はありません。'}</p>
+          )}
+          <div className="outfit-facts">
+            <section aria-label="つらさ">
+              {pain !== null && <Face pain={pain} />}
+              <div>
+                <strong>{pain === null ? 'つらさの記録なし' : PAIN_LABELS[pain]}</strong>
+                {pain ? <small>{day.log!.symptoms.join('・')}</small> : null}
+              </div>
+            </section>
+            <section aria-label="花粉">
+              <div>
+                <strong>花粉 {pollen.level ?? 'データなし'}</strong>
+                <small>
+                  {pollen.kinds.join('・')}
+                  {pollen.count !== null && `（実測${pollen.count}個）`}
+                </small>
+              </div>
+            </section>
+          </div>
+        </div>
+      </Swipe>
       {day.photos.length > 1 && <PhotoStrip photos={day.photos} />}
-
-      <div className="two-columns">
-        <section className="stat stat-pain" aria-label="つらさ">
-          {pain !== null && <Face pain={pain} />}
-          <small>つらさ</small>
-          <strong>{pain === null ? '記録なし' : PAIN_LABELS[pain]}</strong>
-          {pain ? day.log!.symptoms.join('・') : ''}
-        </section>
-        <section className="stat stat-pollen" aria-label="花粉">
-          <small>花粉{pollen.count !== null && `（実測${pollen.count}個）`}</small>
-          <strong>{pollen.level ?? 'データなし'}</strong>
-          {pollen.kinds.join('・')}
-        </section>
-      </div>
       {day.log?.memo && <p className="memo">{day.log.memo}</p>}
       {(imported || days.every((item) => item.photos.length === 0)) && (
         <section className="card" aria-label="写真の取り込み">

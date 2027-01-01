@@ -155,19 +155,25 @@ body { transition: background-color 0.2s; }
 .face-steps i { width: 12px; height: 12px; border-radius: 6px; background: #7d93a5; transition: width 0.2s; }
 .face-steps i.is-current { width: 32px; background: var(--text); }
 @media (prefers-reduced-motion: reduce) {
-  body, .face-button, .face-steps i { transition: none; }
+  body, .face-button, .face-steps i, .swipe { transition: none; }
 }
 
 .parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .parts button { min-height: 50px; padding: 4px; white-space: nowrap; border: 2px solid transparent; border-radius: 14px; background: #fff; font-weight: 700; }
 .parts button[aria-pressed='true'] { border-color: #a67c00; background: var(--selected); }
 
-.photo-field { display: flex; flex-wrap: wrap; gap: 8px; }
-.photo-field .photos { flex: 0 1 auto; min-width: 0; }
-.photo-field .photos > button { width: 64px; height: 72px; }
-.photo-field .camera { flex: 1 0 96px; min-height: 72px; border-radius: 16px; background: var(--text); color: #fff; font-size: 1.05rem; font-weight: 700; }
+.photo-field { display: grid; gap: 8px; }
+.photo-field .camera { min-height: 72px; border-radius: 16px; background: var(--text); color: #fff; font-size: 1.05rem; font-weight: 700; }
 .photo-field .camera svg { width: 26px; height: 26px; }
-.memo-button { align-self: center; max-width: 100%; }
+.photo-field.has-photos { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
+.photo-field.has-photos .photos { grid-row: 1 / 3; }
+.photo-field .photos > button { width: auto; height: clamp(112px, calc(24dvh - 30px), 190px); aspect-ratio: 3 / 4; border-radius: 16px; }
+.photo-field .photos > button:only-child { margin: 0 auto; }
+.photo-field.has-photos .camera { align-self: end; min-height: 44px; border: 1px solid var(--text); background: none; color: inherit; font-size: 0.92rem; font-weight: 400; }
+.photo-field.has-photos .camera svg { width: 18px; height: 18px; }
+.photo-field.has-photos .memo-button { align-self: start; justify-self: stretch; }
+.photo-field [role='alert'] { grid-column: 1 / -1; }
+.memo-button { justify-self: center; max-width: 100%; }
 .memo-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .memo-button svg { width: 16px; height: 16px; }
 
@@ -187,14 +193,17 @@ body { transition: background-color 0.2s; }
 .last-year-link span { flex: 1; min-width: 0; }
 .last-year-link small { overflow: hidden; color: #d4e0ea; text-overflow: ellipsis; white-space: nowrap; }
 
-.outfit { position: relative; margin: 0; overflow: hidden; border-radius: 16px; background: #d5e2ec; }
-.outfit img { display: block; width: 100%; max-height: 62dvh; object-fit: contain; }
-.stat { padding: 12px 14px; border-radius: 12px; font-size: 0.86rem; overflow-wrap: anywhere; }
-.stat .face { float: right; width: 44px; height: 44px; }
-.stat small { color: inherit; }
-.stat strong { display: block; font-size: 1.25rem; }
-.stat-pain { background: #1d3a54; color: #fff; }
-.stat-pollen { background: var(--selected); }
+.closest { display: flex; flex-wrap: wrap; align-items: center; min-height: 44px; color: var(--muted); font-size: 0.86rem; }
+.swipe { min-width: 0; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; transition: transform 0.2s; }
+.outfit { display: grid; overflow: hidden; border-radius: 16px; background: #d5e2ec; }
+.outfit img { display: block; width: 100%; height: clamp(240px, calc(100dvh - 330px), 620px); object-fit: contain; pointer-events: none; }
+.outfit.is-empty > p { padding: 40px 16px; text-align: center; }
+.outfit-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px 14px; background: #1d3a54; color: #fff; font-size: 0.92rem; }
+.outfit-facts section { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; }
+.outfit-facts section > div { min-width: 0; overflow-wrap: anywhere; }
+.outfit-facts .face { width: 40px; height: 40px; }
+.outfit-facts small { color: #d4e0ea; }
+.outfit-facts strong { display: block; line-height: 1.3; }
 .mark { min-height: 1.2em; font-size: 0.72rem; font-weight: 400; }
 
 .photos { display: flex; gap: 8px; overflow-x: auto; }

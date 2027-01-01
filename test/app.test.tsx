@@ -134,6 +134,40 @@ test('去年の今日のコーデとつらさを、記録画面から開ける',
   expect(await screen.findByText('翌日')).toBeTruthy();
 });
 
+test('去年の日々をなぞってめくれて、写真がある気温の近い日を案内する', async () => {
+  const weather = { description: '晴れ', minC: 4, windMps: 3, final: true, fetchedAt: Date.now() };
+  const near = addDays(lastYear, 2);
+  await db.weather.bulkPut([
+    { ...weather, date: today, maxC: 15 },
+    { ...weather, date: lastYear, maxC: 9 },
+    { ...weather, date: addDays(lastYear, -1), maxC: 15 }, // いちばん近いが、写真がない。
+    { ...weather, date: near, maxC: 14 },
+  ]);
+  for (const date of [lastYear, near])
+    await addPhoto({ date, createdAt: 1, image: new Uint8Array([1]), thumbnail: new Uint8Array([2]) });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole('link', { name: '去年の今日' }));
+  const photo = await screen.findByRole('img', { name: /のコーデ/ });
+  const selected = () =>
+    within(screen.getByRole('group', { name: '前後の日' }))
+      .getAllByRole('button')
+      .findIndex((button) => button.getAttribute('aria-pressed') === 'true') - 2;
+
+  swipe(photo, 200, 170);
+  expect(selected()).toBe(0);
+  swipe(photo, 200, 100);
+  expect(selected()).toBe(1);
+  swipe(screen.getByRole('region', { name: 'つらさ' }), 100, 200);
+  expect(selected()).toBe(0);
+
+  await user.click(screen.getByRole('button', { name: /^気温が近い/ }));
+  expect(selected()).toBe(2);
+  expect(screen.getByText(/この日が近い気温です/)).toBeTruthy();
+  swipe(screen.getByRole('region', { name: 'つらさ' }), 200, 50);
+  expect(selected()).toBe(2); // 端の先にはめくらない。
+});
+
 test('去年の記録がなければ、写真の取り込みを案内する', async () => {
   const user = userEvent.setup();
   render(<App />);

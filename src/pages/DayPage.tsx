@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Camera, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Chips, LevelPicker } from '../components/Choices';
 import { Dialog } from '../components/Dialog';
 import { Face } from '../components/Face';
@@ -145,11 +145,12 @@ function DayForm({ initial, previous, today }: { initial: DailyLog; previous: nu
         <PartPicker selected={log.symptoms} onChange={(symptoms) => update({ symptoms })} />
       )}
 
-      <PhotoField date={log.date} isToday={isToday} />
-      <button type="button" className="memo-button" onClick={() => setWriting(true)}>
-        <Pencil aria-hidden />
-        <span>{log.memo || 'ひとこと'}</span>
-      </button>
+      <PhotoField date={log.date} isToday={isToday}>
+        <button type="button" className="memo-button" onClick={() => setWriting(true)}>
+          <Pencil aria-hidden />
+          <span>{log.memo || 'ひとこと'}</span>
+        </button>
+      </PhotoField>
       {writing && (
         <Dialog title="ひとこと" onClose={() => setWriting(false)}>
           <textarea
@@ -257,7 +258,8 @@ function PollenLine({
   );
 }
 
-function PhotoField({ date, isToday }: { date: string; isToday: boolean }) {
+/** 撮る前は大きなボタン、撮ったあとは写真を主役にして、追加とひとこと(children)を脇に置く。 */
+function PhotoField({ date, isToday, children }: { date: string; isToday: boolean; children: ReactNode }) {
   const photos = useLiveQuery(() => db.photos.where('date').equals(date).toArray(), [date]) ?? [];
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -276,7 +278,7 @@ function PhotoField({ date, isToday }: { date: string; isToday: boolean }) {
   }
 
   return (
-    <div className="photo-field">
+    <div className={photos.length > 0 ? 'photo-field has-photos' : 'photo-field'}>
       {photos.length > 0 && <PhotoStrip photos={photos} deletable />}
       <input
         ref={input}
@@ -293,8 +295,9 @@ function PhotoField({ date, isToday }: { date: string; isToday: boolean }) {
       />
       <button type="button" className="camera" disabled={busy} onClick={() => input.current!.click()}>
         <Camera aria-hidden />
-        {busy ? '保存中…' : photos.length > 0 ? '追加' : isToday ? '今日のコーデを撮る' : 'この日のコーデを選ぶ'}
+        {busy ? '保存中…' : photos.length > 0 ? '写真を追加' : isToday ? '今日のコーデを撮る' : 'この日のコーデを選ぶ'}
       </button>
+      {children}
       {error && <p role="alert">{error}</p>}
     </div>
   );
