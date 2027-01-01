@@ -191,7 +191,7 @@ body { transition: background-color 0.2s; }
 .face-button.is-unset { opacity: 0.55; }
 .face-picker p { text-align: center; }
 .face-picker strong { display: block; font-size: var(--xl); line-height: 1.3; }
-.face-picker small { color: var(--text); }
+.face-picker small { display: block; min-height: 1.6em; color: var(--text); } /* 知らせが消えても顔を動かさない。 */
 .face-steps { display: flex; align-items: center; gap: 12px; }
 .face-steps i { width: 12px; height: 12px; border-radius: var(--r-full); background: var(--control); transition: width 0.2s; }
 .face-steps i.is-previous { border: 3px solid var(--text); background: none; }
@@ -293,6 +293,8 @@ dialog::backdrop { background: rgb(0 0 0 / 45%); }
 .dialog-body { display: grid; gap: 12px; padding: 16px; }
 .dialog-body > * { min-width: 0; }
 .dialog-body > header { display: flex; align-items: center; justify-content: space-between; }
+
+.update { position: fixed; inset: auto 0 calc(64px + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: center; gap: 8px; width: fit-content; max-width: calc(100% - 32px); margin: 0 auto; padding: 0 8px 0 16px; border: 1px solid var(--line); border-radius: var(--r-full); background: var(--surface); font-size: var(--sm); }
 
 .tabs {
   position: fixed;

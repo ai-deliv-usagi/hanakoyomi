@@ -26,6 +26,7 @@ async function loadDays(dates: string[]) {
     recorded: Boolean(logs[i]),
     level: effectivePollen(logs[i], pollen[i], date, place).level,
     maxC: weather[i]?.maxC ?? null,
+    fetched: Boolean(pollen[i] && weather[i]),
   }));
 }
 
@@ -41,9 +42,10 @@ export function LastYearPage({ today }: { today: string }) {
   const dates = sameMonth(today, years);
   const nextDates = upcomingMonth(today, years);
 
+  const place = useLiveQuery(getPlace);
+  const { failed, settled } = useObservations([today, ...dates, ...nextDates], place?.cityCode);
   const saved = useLiveQuery(async () => {
-    const [place, oldest, todayWeather, days, nextDays, photos] = await Promise.all([
-      getPlace(),
+    const [oldest, todayWeather, days, nextDays, photos] = await Promise.all([
       db.logs.orderBy('date').first(),
       db.weather.get(today),
       loadDays(dates),
@@ -51,7 +53,8 @@ export function LastYearPage({ today }: { today: string }) {
       db.photos.where('date').anyOf(dates).toArray(),
     ]);
     return {
-      place,
+      // 届いた分から順に出すと数字が後から変わるので、そろうか取得が済むまで待つ。
+      complete: settled || (Boolean(todayWeather) && [...days, ...nextDays].every((day) => day.fetched)),
       todayMax: todayWeather ? Math.round(todayWeather.maxC) : null,
       yearCount: oldest ? Number(today.slice(0, 4)) - Number(oldest.date.slice(0, 4)) : 0,
       days,
@@ -61,11 +64,11 @@ export function LastYearPage({ today }: { today: string }) {
         return photo ? [{ ...day, photo }] : [];
       }),
     };
-  }, [today, years]);
-  const { failed } = useObservations([today, ...dates, ...nextDates], saved?.place?.cityCode);
-  if (!saved) return null;
+  }, [today, years, settled]);
+  if (!saved || place === undefined) return null;
 
-  const { place, todayMax, yearCount, days, nextDays, looks } = saved;
+  const loading = place !== null && !saved.complete;
+  const { todayMax, yearCount, days, nextDays, looks } = saved;
   const month = monthNumber(dates[0]!);
   const felt = mood(days.flatMap((day) => day.pain ?? []));
   const pollen = pollenTrend(days);
@@ -102,18 +105,25 @@ export function LastYearPage({ today }: { today: string }) {
         </div>
       )}
       <section className="season" aria-label="まとめ">
-        {felt ? <p>{felt}。</p> : !days.some((day) => day.recorded) && <p>この月の記録はまだありません。</p>}
-        {pollen && <p>{pollen}。</p>}
-        {warm && <p>{warm}。</p>}
-        {next && (
-          <small>
-            {monthNumber(nextDates[0]!)}月は、{next}。
-          </small>
+        {loading ? (
+          <small>読み込み中…</small>
+        ) : (
+          <>
+            {felt ? <p>{felt}。</p> : !days.some((day) => day.recorded) && <p>この月の記録はまだありません。</p>}
+            {pollen && <p>{pollen}。</p>}
+            {warm && <p>{warm}。</p>}
+            {next && (
+              <small>
+                {monthNumber(nextDates[0]!)}月{next.startsWith('花粉は') ? 'の' : 'は、'}
+                {next}。
+              </small>
+            )}
+          </>
         )}
       </section>
       {failed && <p role="alert">花粉と天気を取得できませんでした。</p>}
 
-      {sorted.length > 0 && (
+      {!loading && sorted.length > 0 && (
         <section className="looks" aria-label="コーデ">
           <h2>{byWarmth ? `今日の最高${todayMax}°に近い日のコーデ` : `${month}月のコーデ`}</h2>
           <ul>

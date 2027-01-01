@@ -14,12 +14,12 @@ const ROW = 158;
 const TOP = 232;
 const FONT = "system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif";
 
-/** 月の顔カレンダーをPNGにする。blanks は1日の前に空けるマスの数（月曜始まり）。 */
-export async function drawMonth(title: string, blanks: number, days: ShareDay[]): Promise<Blob> {
+/** 月の顔カレンダーをPNGにする。blanks は1日の前に空けるマスの数（月曜始まり）。address は画像だけが届いても辿れるよう下に添える。 */
+export async function drawMonth(title: string, blanks: number, days: ShareDay[], address: string): Promise<Blob> {
   const canvas = document.createElement('canvas');
   const bottom = TOP + Math.ceil((blanks + days.length) / 7) * ROW;
   canvas.width = WIDTH;
-  canvas.height = bottom + 150;
+  canvas.height = bottom + 184;
   const context = canvas.getContext('2d')!;
   const text = (value: string, x: number, y: number, style: string, color = '#1d2b38') => {
     context.font = `${style} ${FONT}`;
@@ -79,6 +79,7 @@ export async function drawMonth(title: string, blanks: number, days: ShareDay[])
   });
   context.textAlign = 'center';
   text('はなこよみ', WIDTH / 2, bottom + 116, '700 32px');
+  text(address, WIDTH / 2, bottom + 154, '400 24px', '#43535f');
 
   return new Promise((resolve, reject) =>
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('share image'))), 'image/png'),

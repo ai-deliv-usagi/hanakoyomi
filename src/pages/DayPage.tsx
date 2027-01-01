@@ -17,6 +17,9 @@ import { placeName, emptyLog, POLLEN_KINDS, POLLEN_LEVELS, type DailyLog } from 
 import { useObservations } from '../data/useObservations';
 import { dayHref } from '../route';
 
+/** 「記録しました」を出しておく時間。 */
+const NOTICE_MS = 3000;
+
 /** 1日分の入力。日付ごとに key を変えて使い、別の日の入力を持ち越さない。 */
 export function DayPage({ date, today }: { date: string; today: string }) {
   const [opened, setOpened] = useState<{ log: DailyLog; previous: number | null }>();
@@ -109,11 +112,19 @@ function DayForm({ initial, previous, today }: { initial: DailyLog; previous: nu
   // なぞる途中で「元気」を通り過ぎただけなら戻せるよう、指を離すまで覚えておく。
   const passing = useRef<string[]>([]);
   const [cleared, setCleared] = useState(false);
+  // 続けて操作したら、最後の操作から数え直して消す。
+  const [savedCount, setSavedCount] = useState(0);
+  const [noticed, setNoticed] = useState(0);
+  useEffect(() => {
+    const timer = setTimeout(() => setNoticed(savedCount), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [savedCount]);
 
   function update(patch: Partial<DailyLog>) {
     const next = { ...latest.current, ...patch };
     latest.current = next;
     setLog(next);
+    setSavedCount((count) => count + 1);
     // IndexedDBは呼び出した順に書き込むので、古い内容で上書きされない。
     saveLog(next).then(
       () => setFailed(false),
@@ -164,7 +175,7 @@ function DayForm({ initial, previous, today }: { initial: DailyLog; previous: nu
         value={log.pain}
         previous={previous}
         isToday={isToday}
-        note={cleared ? '症状を消しました' : undefined}
+        notice={savedCount === noticed || failed ? '' : `記録しました${cleared ? '・症状を消しました' : ''}`}
         onChange={changePain}
         onSettle={() => {
           passing.current = [];

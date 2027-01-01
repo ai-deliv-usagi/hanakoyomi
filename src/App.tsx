@@ -1,10 +1,11 @@
-import { CalendarDays, History, NotebookPen, Settings } from 'lucide-react';
-import { useEffect } from 'react';
+import { CalendarDays, History, NotebookPen, Settings, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { CalendarPage } from './pages/CalendarPage';
 import { DayPage } from './pages/DayPage';
 import { LastYearPage } from './pages/LastYearPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { useRoute, useToday } from './route';
+import { useUpdateReady } from './update';
 
 const TABS = [
   { page: 'day', href: '#/', label: '記録', Icon: NotebookPen },
@@ -15,6 +16,8 @@ const TABS = [
 
 export function App() {
   const today = useToday();
+  const updateReady = useUpdateReady();
+  const [later, setLater] = useState(false);
   const route = useRoute(today);
   const view = route.page === 'day' ? route.date : route.page;
   useEffect(() => {
@@ -30,6 +33,17 @@ export function App() {
         {route.page === 'last-year' && <LastYearPage key={today} today={today} />}
         {route.page === 'settings' && <SettingsPage />}
       </main>
+      {updateReady && !later && (
+        <div className="update" role="status">
+          新しい版があります
+          <button type="button" className="text" onClick={() => window.location.reload()}>
+            更新する
+          </button>
+          <button type="button" className="icon" aria-label="あとで" onClick={() => setLater(true)}>
+            <X aria-hidden />
+          </button>
+        </div>
+      )}
       <nav className="tabs">
         {TABS.map(({ page, href, label, Icon }) => (
           <a key={page} href={href} aria-current={route.page === page ? 'page' : undefined}>

@@ -8,7 +8,6 @@ import { formatSize } from '../src/data/files';
 import { missingReason } from '../src/data/pollen';
 import { mood, pollenTrend, sameMonth, upcomingMonth, warmth, warmthTrend } from '../src/data/season';
 import * as shareImage from '../src/data/shareImage';
-import { shareText } from '../src/data/shareText';
 import { emptyLog } from '../src/data/types';
 
 const today = toDateKey(new Date());
@@ -132,6 +131,15 @@ test('未記録からの最初の一歩は「少しつらい」か「元気」',
   expect(status()).toContain('少しつらい');
 });
 
+test('「記録しました」は数秒で消える', async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await face();
+  await user.click(screen.getByRole('button', { name: 'つらいほうへ' }));
+  expect(status()).toBe('少しつらい記録しました');
+  await waitFor(() => expect(status()).toBe('少しつらい'), { timeout: 4000 });
+});
+
 test('シェアは見本を見せ、写真は選んだときだけ入れる', async () => {
   await saveLog({ ...emptyLog(today), pain: 1, symptoms: ['鼻'], memo: '秘密のメモ' });
   await addPhoto({ date: today, createdAt: 1, image: new Uint8Array([1]), thumbnail: new Uint8Array([2]) });
@@ -147,22 +155,15 @@ test('シェアは見本を見せ、写真は選んだときだけ入れる', as
   await screen.findByRole('img', { name: 'シェアする画像' });
   const photos = () => draw.mock.calls.at(-1)![2].filter((day) => day.photo).length;
   expect(photos()).toBe(0);
-  const text = screen.getByText(/^今日は「少しつらい」/).textContent!;
-  expect(text).toContain(window.location.origin);
-  expect(text).not.toMatch(/鼻|秘密/);
+  // 画像も文も、表示している月を指す。URLに index.html や # 以降を付けない。
+  const title = `${today.slice(0, 4)}年${Number(today.slice(5, 7))}月`;
+  expect(draw.mock.calls.at(-1)![0]).toBe(title);
+  expect(draw.mock.calls.at(-1)![3]).toBe(`${window.location.host}/`);
+  expect(screen.getByText(/の顔カレンダー/).textContent).toBe(
+    `${title}の顔カレンダー。はなこよみ\n${window.location.origin}/`,
+  );
   await user.click(screen.getByRole('checkbox', { name: 'コーデ写真も入れる' }));
   await waitFor(() => expect(photos()).toBe(1));
-});
-
-test('シェアの文は言葉だけで、数値を入れない', () => {
-  const log = { ...emptyLog('2027-03-10'), pain: 2 };
-  const pollen = { date: '2027-03-10', cityCode: '13101', count: 35, final: true, fetchedAt: 1 };
-  const weather = { date: '2027-03-10', description: '晴れ', maxC: 15, minC: 4, windMps: 3, final: true, fetchedAt: 1 };
-  const base = { today: '2027-03-10', month: '2027-03-01', log, pollen, weather, place: null };
-  expect(shareText(base)).toBe('今日は「つらい」。晴れ、花粉は「多い」。');
-  expect(shareText({ ...base, pollen: undefined, weather: undefined })).toBe('今日は「つらい」。');
-  expect(shareText({ ...base, month: '2027-02-01' })).toBe('2月のはなこよみ');
-  expect(shareText({ ...base, log: undefined })).toBe('3月のはなこよみ');
 });
 
 test('大きさは実際のファイルに合わせて表す', () => {
@@ -253,6 +254,27 @@ test('去年の同じ月のまとめを、記録画面から開ける', async ()
   expect(screen.queryByText('払うだけで落ちた')).toBeNull();
   await user.click(screen.getByRole('link', { name: /2日.*のコーデ/ }));
   expect(await screen.findByText('払うだけで落ちた')).toBeTruthy();
+});
+
+test('去年のまとめは、花粉と天気がそろってから一度に出す', async () => {
+  const replies: (() => void)[] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(
+    () => new Promise((resolve) => replies.push(() => resolve(new Response('', { status: 404 })))),
+  );
+  await setPlace({ cityCode: '13104', prefecture: '東京都', city: '新宿区', latitude: 35.69, longitude: 139.7 });
+  const weather = { description: '晴れ', minC: 4, windMps: 3, final: true, fetchedAt: Date.now() };
+  await db.weather.put({ ...weather, date: inLastYear(1), maxC: 9 });
+  await photoOn(inLastYear(1));
+  window.location.hash = '#/last-year';
+  render(<App />);
+  const summary = await screen.findByRole('region', { name: 'まとめ' });
+  await waitFor(() => expect(replies.length).toBeGreaterThan(0));
+  expect(summary.textContent).toBe('読み込み中…');
+  expect(screen.queryByRole('region', { name: 'コーデ' })).toBeNull();
+  const timer = setInterval(() => replies.splice(0).forEach((reply) => reply()), 5);
+  await waitFor(() => expect(summary.textContent).toContain('最高9℃くらい。'));
+  clearInterval(timer);
+  expect(screen.getByRole('region', { name: 'コーデ' })).toBeTruthy();
 });
 
 test('去年のコーデを、今日の気温に近い順に並べる', async () => {

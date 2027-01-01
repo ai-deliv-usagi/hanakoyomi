@@ -14,15 +14,15 @@ export function FacePicker({
   value,
   previous,
   isToday,
-  note,
+  notice,
   onChange,
   onSettle,
 }: {
   value: number | null;
   previous: number | null;
   isToday: boolean;
-  /** 「記録しました」に添える短い知らせ。 */
-  note?: string;
+  /** 記録した直後だけ出す短い知らせ。 */
+  notice: string;
   onChange: (pain: number) => void;
   /** 指を離すか、ボタンを押し終えたとき。なぞっている途中の段階と区別する。 */
   onSettle: () => void;
@@ -105,7 +105,7 @@ export function FacePicker({
         <strong>{value === null ? (isToday ? '今日はどう？' : 'この日はどうだった？') : PAIN_LABELS[value]}</strong>
         <small>
           {value !== null
-            ? `記録しました${note ? `・${note}` : ''}`
+            ? notice
             : previous === null
               ? '顔を左右になぞって選ぶ'
               : `${isToday ? '昨日' : '前の日'}の「${PAIN_LABELS[previous]}」と同じなら顔をタップ`}
