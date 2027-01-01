@@ -382,7 +382,7 @@ test('取り込みの結果は、写真が画面に出たあとも読める', as
   await user.upload(await screen.findByLabelText('取り込む写真'), new File(['x'], 'a.jpg', { type: 'image/jpeg' }));
   await screen.findByText(/1枚は撮影日が分からず/);
   await addPhoto({ date: lastYear, createdAt: 1, image: new Uint8Array([1]), thumbnail: new Uint8Array([2]) });
-  await screen.findByRole('img', { name: /のコーデ/ });
+  await screen.findByRole('link', { name: /のコーデ/ });
   expect(screen.getByText(/1枚は撮影日が分からず/)).toBeTruthy();
 });
 

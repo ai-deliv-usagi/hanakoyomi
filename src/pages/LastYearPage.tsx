@@ -119,9 +119,12 @@ export function LastYearPage({ today }: { today: string }) {
           <ul>
             {sorted.slice(0, showAll ? undefined : FIRST_LOOKS).map(({ date, maxC, photo }) => (
               <li key={date}>
-                <a href={dayHref(date, today)}>
-                  <JpegImage bytes={photo.thumbnail} alt={`${formatDay(date)}のコーデ`} />
-                  {maxC !== null && <span aria-label={`最高${Math.round(maxC)}度`}>{Math.round(maxC)}°</span>}
+                <a
+                  href={dayHref(date, today)}
+                  aria-label={`${formatDay(date)}のコーデ${maxC === null ? '' : ` 最高${Math.round(maxC)}度`}`}
+                >
+                  <JpegImage bytes={photo.thumbnail} alt="" />
+                  {maxC !== null && <span>{Math.round(maxC)}°</span>}
                 </a>
               </li>
             ))}
