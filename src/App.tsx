@@ -1,0 +1,43 @@
+import { CalendarDays, History, NotebookPen, Settings } from 'lucide-react';
+import { useEffect } from 'react';
+import { CalendarPage } from './pages/CalendarPage';
+import { DayPage } from './pages/DayPage';
+import { LastYearPage } from './pages/LastYearPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { useRoute, useToday } from './route';
+
+const TABS = [
+  { page: 'day', href: '#/', label: '記録', Icon: NotebookPen },
+  { page: 'last-year', href: '#/last-year', label: '去年の今日', Icon: History },
+  { page: 'calendar', href: '#/calendar', label: 'カレンダー', Icon: CalendarDays },
+  { page: 'settings', href: '#/settings', label: '設定', Icon: Settings },
+] as const;
+
+export function App() {
+  const today = useToday();
+  const route = useRoute(today);
+  const view = route.page === 'day' ? route.date : route.page;
+  useEffect(() => {
+    // 新しいブラウザではPromiseを返すので、後始末の関数として返さない。
+    void window.scrollTo(0, 0);
+  }, [view]);
+
+  return (
+    <>
+      <main>
+        {route.page === 'day' && <DayPage key={route.date} date={route.date} today={today} />}
+        {route.page === 'calendar' && <CalendarPage today={today} />}
+        {route.page === 'last-year' && <LastYearPage key={today} today={today} />}
+        {route.page === 'settings' && <SettingsPage />}
+      </main>
+      <nav className="tabs">
+        {TABS.map(({ page, href, label, Icon }) => (
+          <a key={page} href={href} aria-current={route.page === page ? 'page' : undefined}>
+            <Icon aria-hidden />
+            {label}
+          </a>
+        ))}
+      </nav>
+    </>
+  );
+}
