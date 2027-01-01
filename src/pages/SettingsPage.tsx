@@ -18,7 +18,7 @@ export function SettingsPage() {
         <p className="muted">花粉の量と天気を、この地域のデータで自動入力します。</p>
         <PlacePicker />
       </section>
-      <section className="card" aria-label="去年の写真の取り込み">
+      <section className="card" aria-label="昨年の写真の取り込み">
         <h2>過去の写真をまとめて取り込む</h2>
         <PhotoImport />
       </section>

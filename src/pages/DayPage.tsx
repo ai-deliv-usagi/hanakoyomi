@@ -80,7 +80,7 @@ function DayHeader({ date, today, recorded }: { date: string; today: string; rec
   );
 }
 
-/** 去年の今ごろに記録があれば、そのまとめへ案内する。 */
+/** 昨年の今ごろに記録があれば、そのまとめへ案内する。 */
 function LastYearLink({ today }: { today: string }) {
   const around = aroundDay(today, 1);
   const found = useLiveQuery(async () => {
@@ -94,7 +94,7 @@ function LastYearLink({ today }: { today: string }) {
     <a className="last-year-link" href="#/last-year">
       {found.photo && <JpegImage bytes={found.photo.thumbnail} alt="" />}
       <span>
-        <strong>去年の今ごろ</strong>
+        <strong>昨年の今ごろ</strong>
         <small>{found.mood ?? 'コーデを見る'}</small>
       </span>
       <ChevronRight aria-hidden />

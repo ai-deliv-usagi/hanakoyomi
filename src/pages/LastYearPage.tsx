@@ -74,7 +74,7 @@ export function LastYearPage({ date, today }: { date: string; today: string }) {
     <>
       <header className="page-header">
         <h1>
-          {years === 1 ? '去年' : `${years}年前`}の{date === today ? '今ごろ' : `${formatDay(date).split('（')[0]}ごろ`}
+          {years === 1 ? '昨年' : `${years}年前`}の{date === today ? '今ごろ' : `${formatDay(date).split('（')[0]}ごろ`}
         </h1>
         <span className="muted">{yearsBefore(date, years).slice(0, 4)}年</span>
       </header>
