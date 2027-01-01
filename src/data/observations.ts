@@ -1,6 +1,7 @@
 import { addDays, toDateKey } from './dates';
 import { db, getPlace } from './db';
 import { fetchPollen } from './pollen';
+import { placeName } from './types';
 import { fetchWeather } from './weather';
 
 const RETRY_AFTER_MS = 30 * 60_000;
@@ -48,7 +49,7 @@ async function ensure(dates: string[]): Promise<void> {
       await db.weather.bulkPut(
         rows
           .filter((row) => month.includes(row.date))
-          .map((row) => ({ ...row, final: isFinal(row.date), fetchedAt: now })),
+          .map((row) => ({ ...row, place: placeName(place), final: isFinal(row.date), fetchedAt: now })),
       );
     }),
   ]);

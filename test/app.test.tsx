@@ -334,11 +334,32 @@ test('花粉と天気は別の行で、それぞれの詳細を開く', async ()
   await db.weather.put({ date: today, description: '霧雨', maxC: 15, minC: 2, windMps: 3, final: false, fetchedAt: Date.now() });
   const user = userEvent.setup();
   render(<App />);
-  await user.click(await screen.findByRole('button', { name: /^天気 ?霧雨 ?最高15度、最低2度/ }));
-  expect(screen.getByRole('dialog', { name: '天気' }).textContent).toContain('新宿区');
+  await user.click(await screen.findByRole('button', { name: /^天気 ?霧雨 ?最高15度、最低2度 ?東京都 新宿区$/ }));
+  expect(screen.getByRole('dialog', { name: '天気' }).textContent).toContain('東京都 新宿区');
   await user.click(screen.getByRole('button', { name: '閉じて戻る' }));
   await user.click(screen.getByRole('button', { name: /^花粉.*多い$/ }));
   expect(screen.getByRole('dialog', { name: '花粉' }).textContent).toContain('実測');
+});
+
+test('地域を変えても、過去の日には天気を取った地域を出す', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 404 }));
+  await setPlace({ cityCode: '27127', prefecture: '大阪府', city: '大阪市北区', latitude: 34.7, longitude: 135.5 });
+  const weather = { description: '晴れ', maxC: 15, minC: 2, windMps: 3, final: true, fetchedAt: 1 };
+  const [named, unnamed] = [addDays(today, -40), addDays(today, -41)];
+  await db.weather.bulkPut([
+    { ...weather, date: named, place: '東京都 新宿区' },
+    { ...weather, date: unnamed },
+  ]);
+  for (const date of [named, unnamed]) {
+    await db.pollen.put({ date, cityCode: '13104', count: 35, final: true, fetchedAt: 1 });
+  }
+  window.location.hash = `#/day/${named}`;
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole('button', { name: /^天気.*東京都 新宿区$/ });
+  await user.click(screen.getByRole('link', { name: '前の日' }));
+  // どの地域か分からない古い記録には、今の地域を付けない。
+  await screen.findByRole('button', { name: /^天気.*最低2度$/ });
 });
 
 test('去年の記録がなければ、写真の取り込みを案内する', async () => {

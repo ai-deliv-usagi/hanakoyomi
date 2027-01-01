@@ -99,6 +99,7 @@ function parseCurrent(root: Json, toLog: (row: Json) => DailyLog): Backup {
       maxC: number(row.maxC),
       minC: number(row.minC),
       windMps: number(row.windMps),
+      ...(row.place !== undefined && { place: string(row.place) }),
       final: boolean(row.final),
       fetchedAt: number(row.fetchedAt),
     })),

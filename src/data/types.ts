@@ -49,6 +49,8 @@ export interface Weather {
   maxC: number;
   minC: number;
   windMps: number;
+  /** 取得した地域。「東京都 新宿区」。この項目ができる前の記録にはない。 */
+  place?: string;
   final: boolean;
   fetchedAt: number;
 }
@@ -60,6 +62,8 @@ export interface Place {
   latitude: number;
   longitude: number;
 }
+
+export const placeName = (place: Place): string => `${place.prefecture} ${place.city}`;
 
 export function emptyLog(date: string, now = Date.now()): DailyLog {
   return {

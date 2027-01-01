@@ -162,6 +162,10 @@ body { transition: background-color 0.2s; }
 .row-value { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
 .pollen-line .row-value { font-weight: 700; }
 .weather-line { color: var(--muted); }
+.surroundings > .weather-line { padding-block: 0; }
+/* 長い地域名は、天気の下の行へ送る。 */
+.weather-line .row-value { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; }
+.weather-line .place { color: inherit; font-size: var(--xs); }
 .weather { display: inline-flex; align-items: center; gap: 8px; }
 .weather small { color: inherit; }
 .weather b { font-weight: 700; }
