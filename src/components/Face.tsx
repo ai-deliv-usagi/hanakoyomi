@@ -14,6 +14,16 @@ const FACES = [
   },
 ] as const;
 
+/** 未記録の顔。どの段階とも間違えないよう、表情と色を付けない。 */
+export function BlankFace() {
+  return (
+    <svg className="face" viewBox="0 0 200 200" aria-hidden>
+      <circle cx="100" cy="100" r="90" fill="#fff" stroke="#7d93a5" strokeWidth="5" strokeDasharray="14 12" />
+      <path d="M66 84v8M134 84v8" stroke="#7d93a5" strokeWidth="10" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 /** つらさの段階を表す顔。label を渡さなければ飾りとして扱う。 */
 export function Face({ pain, label = false }: { pain: number; label?: boolean }) {
   const face = FACES[pain]!;

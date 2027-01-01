@@ -11,7 +11,7 @@ import { PlacePicker } from '../components/PlacePicker';
 import { addDays, formatDate, yearsBefore } from '../data/dates';
 import { db, deleteDay, getPlace, saveLog } from '../data/db';
 import { attachPhoto } from '../data/photos';
-import { effectivePollen } from '../data/pollen';
+import { effectivePollen, missingReason } from '../data/pollen';
 import { emptyLog, PAIN_LABELS, POLLEN_KINDS, POLLEN_LEVELS, type DailyLog } from '../data/types';
 import { useObservations } from '../data/useObservations';
 import { dayHref } from '../route';
@@ -133,12 +133,21 @@ function DayForm({ initial, previous, today }: { initial: DailyLog; previous: nu
 
   return (
     <div className={`day-page ${log.pain === null ? '' : `pain-${log.pain}`}`}>
+      {isToday && (
+        <h1 className="brand">
+          はなこよみ<small>花粉症のつらさとコーデの日記</small>
+        </h1>
+      )}
       <DateBar date={log.date} today={today} />
       <PollenLine log={log} today={today} update={update} />
-      {isToday ? <LastYearLink today={today} /> : <a className="to-today" href="#/">今日へ</a>}
-      {failed && (
-        <p role="alert">保存できませんでした。もう一度入力するか、ページを開き直してください。</p>
+      {isToday ? (
+        <LastYearLink today={today} />
+      ) : (
+        <a className="to-today" href="#/">
+          今日へ
+        </a>
       )}
+      {failed && <p role="alert">保存できませんでした。もう一度入力するか、ページを開き直してください。</p>}
 
       <FacePicker value={log.pain} previous={previous} isToday={isToday} onChange={(pain) => update({ pain })} />
       {log.pain !== null && log.pain > 0 && (
@@ -187,6 +196,7 @@ function PollenLine({
   const { date } = log;
   const isToday = date === today;
   const [editing, setEditing] = useState(false);
+  const [manual, setManual] = useState(false);
   const saved = useLiveQuery(
     async () => ({ place: await getPlace(), pollen: await db.pollen.get(date), weather: await db.weather.get(date) }),
     [date],
@@ -201,9 +211,20 @@ function PollenLine({
   const { place, weather } = saved;
   const pollen = effectivePollen(log, saved.pollen, date, place);
   const edited = log.pollenKinds !== null || log.pollenLevel !== null;
+  const reason = missingReason(saved.pollen, date, isToday, failed);
+  // 自動の値がない日は理由だけを伝え、手で入れたい人だけが入力欄を開く。
+  const showInputs = pollen.count !== null || edited || manual;
+  const close = () => {
+    setEditing(false);
+    setManual(false);
+  };
   const summary = [
-    [pollen.kinds.join('・') || '花粉', pollen.level ?? 'データなし'].join(' '),
-    weather && `${weather.description} ${Math.round(weather.maxC)}℃`,
+    pollen.level
+      ? `${pollen.kinds.join('・') || '花粉'} ${pollen.level}`
+      : log.pollenKinds?.length
+        ? log.pollenKinds.join('・')
+        : reason,
+    weather && `${weather.description} ${Math.round(weather.maxC)}℃/${Math.round(weather.minC)}℃`,
   ]
     .filter(Boolean)
     .join('・');
@@ -214,29 +235,41 @@ function PollenLine({
         <ChevronRight aria-hidden />
       </button>
       {editing && (
-        <Dialog title="花粉と天気" onClose={() => setEditing(false)}>
+        <Dialog title="花粉と天気" onClose={close}>
           {!place && (
             <div className="notice">
               <p>地域を選ぶと、花粉の量と天気が自動で入ります。</p>
-              <PlacePicker />
+              <PlacePicker onChosen={close} />
             </div>
           )}
-          <Chips
-            label="花粉の種類"
-            options={place?.cityCode.startsWith('01') ? [...POLLEN_KINDS, 'シラカバ'] : POLLEN_KINDS}
-            selected={pollen.kinds}
-            onChange={(pollenKinds) => update({ pollenKinds })}
-          />
-          <LevelPicker levels={POLLEN_LEVELS} value={pollen.level} onChange={(pollenLevel) => update({ pollenLevel })} />
-          <p className="muted">
-            {pollen.count !== null
-              ? `実測 ${isToday ? '今日ここまで' : '1日で'}${pollen.count}個・種類は時期からの推定`
-              : failed
-                ? '花粉と天気を取得できませんでした'
-                : place
-                  ? '実測データなし・種類は時期からの推定'
-                  : ''}
-          </p>
+          {pollen.count === null && place && (
+            <p>{reason === '花粉は観測の時期外' ? '花粉の観測の時期ではありません（例年およそ2〜7月）。' : reason}</p>
+          )}
+          {showInputs ? (
+            <>
+              <Chips
+                label="花粉の種類"
+                options={place?.cityCode.startsWith('01') ? [...POLLEN_KINDS, 'シラカバ'] : POLLEN_KINDS}
+                selected={pollen.kinds}
+                onChange={(pollenKinds) => update({ pollenKinds })}
+              />
+              <LevelPicker
+                levels={POLLEN_LEVELS}
+                value={pollen.level}
+                onChange={(pollenLevel) => update({ pollenLevel })}
+              />
+            </>
+          ) : (
+            <button type="button" className="text manual" onClick={() => setManual(true)}>
+              花粉を自分で入れる（任意）
+            </button>
+          )}
+          {pollen.count !== null && (
+            <p className="muted">
+              実測 {isToday ? '今日ここまで' : '1日で'}
+              {pollen.count}個・種類は時期からの推定
+            </p>
+          )}
           {weather && (
             <p className="muted">
               {weather.description} 最高{Math.round(weather.maxC)}℃・最低{Math.round(weather.minC)}℃
@@ -248,7 +281,7 @@ function PollenLine({
                 自動に戻す
               </button>
             )}
-            <button type="button" className="primary" onClick={() => setEditing(false)}>
+            <button type="button" className="primary" onClick={close}>
               閉じて戻る
             </button>
           </div>

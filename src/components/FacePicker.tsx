@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useRef, useState, type PointerEvent } from 'react';
 import { PAIN_LABELS } from '../data/types';
-import { Face } from './Face';
+import { BlankFace, Face } from './Face';
 import { useNoFling } from './useNoFling';
 
 /** 1段階にあたる指の移動量。端から端まで1回でなぞれる長さにする。 */
@@ -21,7 +21,9 @@ export function FacePicker({
   isToday: boolean;
   onChange: (pain: number) => void;
 }) {
-  const shown = value ?? previous ?? 1;
+  const shown = value ?? previous;
+  // 何も選んでいないときは、真ん中あたりから動かし始める。
+  const from = shown ?? 1;
   const drag = useRef<{ x: number; from: number; last: number | null } | null>(null);
   const moved = useRef(false);
   const section = useNoFling<HTMLElement>(moved);
@@ -60,7 +62,7 @@ export function FacePicker({
       aria-label="つらさ"
       onPointerDown={(event) => {
         if (!event.isPrimary) return;
-        drag.current = { x: event.clientX, from: shown, last: value };
+        drag.current = { x: event.clientX, from, last: value };
         moved.current = false;
       }}
       onPointerMove={move}
@@ -69,15 +71,25 @@ export function FacePicker({
     >
       <button
         type="button"
-        className={`face-button ${value === null ? 'is-unset' : ''}`}
-        aria-label={value === null ? `「${PAIN_LABELS[shown]}」で記録` : `つらさ: ${PAIN_LABELS[shown]}`}
-        style={offset === null ? undefined : { transform: `translateX(${offset}px) rotate(${offset / 4}deg)`, transition: 'none' }}
+        className={`face-button ${value === null && shown !== null ? 'is-unset' : ''}`}
+        aria-label={
+          shown === null
+            ? 'つらさは未記録'
+            : value === null
+              ? `「${PAIN_LABELS[shown]}」で記録`
+              : `つらさ: ${PAIN_LABELS[shown]}`
+        }
+        style={
+          offset === null
+            ? undefined
+            : { transform: `translateX(${offset}px) rotate(${offset / 4}deg)`, transition: 'none' }
+        }
         onClick={(event) => {
           // なぞった直後のクリックは無視する。キーボード操作(detail 0)は常に受け付ける。
-          if (value === null && (event.detail === 0 || !moved.current)) choose(shown);
+          if (value === null && shown !== null && (event.detail === 0 || !moved.current)) choose(shown);
         }}
       >
-        <Face pain={shown} />
+        {shown === null ? <BlankFace /> : <Face pain={shown} />}
       </button>
       <p role="status">
         <strong>{value === null ? (isToday ? '今日はどう？' : 'この日はどうだった？') : PAIN_LABELS[value]}</strong>
@@ -86,17 +98,29 @@ export function FacePicker({
             ? '記録しました'
             : previous === null
               ? '顔を左右になぞって選ぶ'
-              : `左右になぞる。${isToday ? '昨日' : '前の日'}と同じなら顔をタップ`}
+              : `${isToday ? '昨日' : '前の日'}の「${PAIN_LABELS[previous]}」と同じなら顔をタップ`}
         </small>
       </p>
       <div className="face-steps">
-        <button type="button" className="icon" aria-label="楽なほうへ" disabled={value === 0} onClick={() => choose(shown - 1)}>
+        <button
+          type="button"
+          className="icon"
+          aria-label="楽なほうへ"
+          disabled={value === 0}
+          onClick={() => choose(from - 1)}
+        >
           <ChevronLeft aria-hidden />
         </button>
         {PAIN_LABELS.map((label, pain) => (
           <i key={label} className={pain === value ? 'is-current' : ''} />
         ))}
-        <button type="button" className="icon" aria-label="つらいほうへ" disabled={value === LAST} onClick={() => choose(shown + 1)}>
+        <button
+          type="button"
+          className="icon"
+          aria-label="つらいほうへ"
+          disabled={value === LAST}
+          onClick={() => choose(from + 1)}
+        >
           <ChevronRight aria-hidden />
         </button>
       </div>
