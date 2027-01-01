@@ -1,11 +1,12 @@
 import { parseDateKey } from './dates';
 import { db } from './db';
-import { fromLegacy, LEGACY_SYMPTOM_KEYS, type LegacySymptom } from './legacy';
-import { EXTRAS, type DailyLog, type Photo, type Place, type Pollen, type Weather } from './types';
+import { fromLegacy, LEGACY_SYMPTOM_KEYS, simplify, type LegacySymptom } from './legacy';
+import { PAIN_LABELS, type DailyLog, type Photo, type Place, type Pollen, type Weather } from './types';
 
-// 1 は朝昼夜と服薬を細かく記録していた頃の形式（Flutter版を含む）。読み込みだけ対応する。
+// 1 は朝昼夜と服薬を細かく記録していた頃の形式（Flutter版を含む）、2 はつらさが6段階で、
+// 素材や行動も記録していた頃の形式。どちらも読み込みだけ対応する。
 const APP = 'hanakoyomi';
-const VERSION = 2;
+const VERSION = 3;
 
 /** そのまま画面に出せるメッセージを持つ、読み込みの失敗。 */
 export class BackupError extends Error {}
@@ -15,11 +16,10 @@ interface Backup {
   photos: Omit<Photo, 'id'>[];
   pollen: Pollen[];
   weather: Weather[];
-  extras: string[];
   place: Place | null;
 }
 
-const tables = () => [db.logs, db.photos, db.pollen, db.weather, db.extras, db.settings];
+const tables = () => [db.logs, db.photos, db.pollen, db.weather, db.settings];
 
 export async function exportBackup(): Promise<string> {
   return db.transaction('r', tables(), async () =>
@@ -35,7 +35,6 @@ export async function exportBackup(): Promise<string> {
       })),
       pollen: await db.pollen.toArray(),
       weather: await db.weather.toArray(),
-      extras: (await db.extras.toArray()).map(({ label }) => label),
       place: (await db.settings.get('place'))?.value ?? null,
     }),
   );
@@ -53,7 +52,6 @@ export async function importBackup(text: string): Promise<number> {
     await db.photos.bulkAdd(data.photos);
     await db.pollen.bulkPut(data.pollen);
     await db.weather.bulkPut(data.weather);
-    await db.extras.bulkPut(data.extras.map((label) => ({ label })));
     if (data.place && !(await db.settings.get('place'))) await db.settings.put({ key: 'place', value: data.place });
   });
   return data.logs.length;
@@ -69,18 +67,18 @@ function parseBackup(text: string): Backup {
     throw new BackupError('バックアップファイルを読み取れませんでした。');
   }
   if (root.app !== APP) throw new BackupError('はなこよみのバックアップファイルではありません。');
-  if (root.version !== 1 && root.version !== VERSION) {
+  if (root.version !== 1 && root.version !== 2 && root.version !== VERSION) {
     throw new BackupError('このバージョンのバックアップには対応していません。');
   }
   try {
-    return root.version === 1 ? parseLegacy(root) : parseCurrent(root);
+    return root.version === 1 ? parseLegacy(root) : parseCurrent(root, root.version === 2 ? parseDetailedLog : parseLog);
   } catch {
     throw new BackupError('バックアップファイルの内容が壊れています。');
   }
 }
 
-function parseCurrent(root: Json): Backup {
-  const logs = objects(root.logs).map(parseLog);
+function parseCurrent(root: Json, toLog: (row: Json) => DailyLog): Backup {
+  const logs = objects(root.logs).map(toLog);
   const dates = new Set(logs.map((log) => log.date));
   return {
     logs,
@@ -104,7 +102,6 @@ function parseCurrent(root: Json): Backup {
       final: boolean(row.final),
       fetchedAt: number(row.fetchedAt),
     })),
-    extras: strings(root.extras),
     place: nullable((value) => {
       const row = object(value);
       return {
@@ -121,16 +118,23 @@ function parseCurrent(root: Json): Backup {
 function parseLog(row: Json): DailyLog {
   return {
     date: dateKey(row.date),
-    pain: nullable(score)(row.pain),
+    pain: nullable(pain)(row.pain),
     symptoms: strings(row.symptoms),
     pollenKinds: nullable(strings)(row.pollenKinds),
     pollenLevel: nullable(string)(row.pollenLevel),
-    fabrics: strings(row.fabrics),
-    extras: strings(row.extras),
     memo: string(row.memo),
     createdAt: number(row.createdAt),
     updatedAt: number(row.updatedAt),
   };
+}
+
+function parseDetailedLog(row: Json): DailyLog {
+  return simplify({
+    ...parseLog({ ...row, pain: null }),
+    pain: nullable(score)(row.pain),
+    fabrics: strings(row.fabrics),
+    extras: strings(row.extras),
+  });
 }
 
 function parseLegacy(root: Json): Backup {
@@ -141,16 +145,12 @@ function parseLegacy(root: Json): Backup {
     pollen: [],
     // 以前の天気は「その時の気温」で意味が違うので引き継がず、取り直す。
     weather: [],
-    extras: objects(root.customTags)
-      .filter((row) => row.isCustom === true)
-      .map((row) => string(row.label))
-      .filter((label) => !(EXTRAS as readonly string[]).includes(label)),
     place: null,
   };
 }
 
 function parseLegacyLog(row: Json): DailyLog {
-  return fromLegacy({
+  const detailed = fromLegacy({
     date: dateKey(row.date),
     overallScore: score(row.overallScore),
     pollenLevel: string(row.pollenLevel),
@@ -179,6 +179,7 @@ function parseLegacyLog(row: Json): DailyLog {
     createdAt: number(row.createdAt),
     updatedAt: number(row.updatedAt),
   });
+  return simplify(detailed);
 }
 
 function parsePhoto(row: Json, date: string): Omit<Photo, 'id'> {
@@ -202,10 +203,13 @@ const objects = (value: unknown) => array(value).map(object);
 const strings = (value: unknown) => array(value).map(string);
 const nullable = <T>(parse: (value: unknown) => T) => (value: unknown) => (value === null ? null : parse(value));
 const boolean = (value: unknown) => (typeof value === 'boolean' ? value : fail());
-const score = (value: unknown) => {
+const upTo = (max: number) => (value: unknown) => {
   const parsed = number(value);
-  return Number.isInteger(parsed) && parsed >= 0 && parsed <= 5 ? parsed : fail();
+  return Number.isInteger(parsed) && parsed >= 0 && parsed <= max ? parsed : fail();
 };
+const pain = upTo(PAIN_LABELS.length - 1);
+/** 以前の6段階。 */
+const score = upTo(5);
 const dateKey = (value: unknown) => {
   const key = string(value);
   return parseDateKey(key) ? key : fail();

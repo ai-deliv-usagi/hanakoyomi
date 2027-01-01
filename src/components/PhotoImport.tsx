@@ -5,7 +5,7 @@ import { readTakenAt } from '../data/exif';
 import { attachPhoto } from '../data/photos';
 
 /** 撮影日を読み取り、それぞれの日の記録に写真を加える。 */
-export function PhotoImport() {
+export function PhotoImport({ onStart }: { onStart?: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState('');
   const [message, setMessage] = useState('');
@@ -53,7 +53,9 @@ export function PhotoImport() {
         onChange={(event) => {
           const files = [...(event.target.files ?? [])];
           event.target.value = '';
-          if (files.length > 0) void run(files);
+          if (files.length === 0) return;
+          onStart?.();
+          void run(files);
         }}
       />
       <button type="button" className="outlined" disabled={progress !== ''} onClick={() => input.current!.click()}>
