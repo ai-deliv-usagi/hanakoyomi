@@ -27,16 +27,16 @@ const swipe = (target: HTMLElement, ...xs: number[]) => {
   fireEvent.click(target, { detail: 1 });
 };
 
-test('顔をなぞってつらさを記録し、開き直しても残る', async () => {
+test('顔を左へ払うとつらいほうへ、右へ払うと楽なほうへ進み、開き直しても残る', async () => {
   const user = userEvent.setup();
   const { unmount } = render(<App />);
   await face();
   expect(status()).toContain('今日はどう？');
   expect(screen.queryByRole('button', { name: '鼻' })).toBeNull();
 
-  swipe(screen.getByRole('button', { name: 'つらさは未記録' }), 100, 130, 200, 330);
+  swipe(screen.getByRole('button', { name: 'つらさは未記録' }), 330, 300, 230, 100);
   expect(status()).toContain('かなりつらい');
-  swipe(screen.getByRole('button', { name: /^つらさ: / }), 300, 240);
+  swipe(screen.getByRole('button', { name: /^つらさ: / }), 240, 300);
   expect(status()).toContain('つらい記録しました');
   await user.click(screen.getByRole('button', { name: '鼻' }));
   await waitFor(async () => expect(await db.logs.get(today)).toMatchObject({ pain: 2, symptoms: ['鼻'] }));
@@ -55,7 +55,7 @@ test('昨日と同じなら、顔をタップするだけで記録できる', as
   expect(status()).toContain('昨日の「かなりつらい」と同じなら顔をタップ');
   expect((await db.logs.get(today))?.pain).toBeUndefined();
   const button = screen.getByRole('button', { name: '「かなりつらい」で記録' });
-  swipe(button, 200, 204);
+  swipe(button, 204, 200);
   await waitFor(async () => expect((await db.logs.get(today))?.pain).toBe(3));
 });
 
@@ -112,10 +112,10 @@ test('なぞる途中で「元気」を通り過ぎただけなら、症状は�
   render(<App />);
   await face();
   const button = screen.getByRole('button', { name: 'つらさ: 少しつらい' });
-  swipe(button, 200, 140, 200, 260);
+  swipe(button, 200, 260, 200, 140);
   await waitFor(async () => expect(await db.logs.get(today)).toMatchObject({ pain: 2, symptoms: ['鼻'] }));
-  swipe(button, 300, 180);
-  swipe(button, 100, 160);
+  swipe(button, 180, 300);
+  swipe(button, 160, 100);
   await waitFor(async () => expect(await db.logs.get(today)).toMatchObject({ pain: 1, symptoms: [] }));
 });
 
@@ -127,7 +127,7 @@ test('未記録からの最初の一歩は「少しつらい」か「元気」',
   expect(status()).toContain('少しつらい');
   await user.click(screen.getByRole('link', { name: '前の日' }));
   await screen.findByText('この日はどうだった？');
-  swipe(screen.getByRole('button', { name: 'つらさは未記録' }), 100, 115);
+  swipe(screen.getByRole('button', { name: 'つらさは未記録' }), 115, 100);
   expect(status()).toContain('少しつらい');
 });
 
@@ -170,7 +170,7 @@ test('大きさは実際のファイルに合わせて表す', () => {
   expect([3_900, 999_999, 1_240_000].map(formatSize)).toEqual(['4KB', '1000KB', '1.2MB']);
 });
 
-test('なぞらなくても、矢印のボタンで選べる', async () => {
+test('払わなくても、矢印のボタンで選べる', async () => {
   const user = userEvent.setup();
   render(<App />);
   await face();

@@ -188,6 +188,10 @@ body { transition: background-color 0.2s; }
 }
 .face-button { padding: 0; border-radius: 50%; cursor: inherit; touch-action: pan-y; transition: transform 0.2s, opacity 0.2s; }
 .face-button .face { width: clamp(96px, calc(54dvh - var(--other)), 240px); height: auto; aspect-ratio: 1; pointer-events: none; }
+.face-button span { display: block; }
+.face-button .from-right { animation: face-in 0.2s ease-out; --from: 64px; }
+.face-button .from-left { animation: face-in 0.2s ease-out; --from: -64px; }
+@keyframes face-in { from { opacity: 0; transform: translateX(var(--from)); } }
 .face-button.is-unset { opacity: 0.55; }
 .face-picker p { text-align: center; }
 .face-picker strong { display: block; font-size: var(--xl); line-height: 1.3; }
@@ -198,6 +202,7 @@ body { transition: background-color 0.2s; }
 .face-steps i.is-current { width: 32px; background: var(--text); }
 @media (prefers-reduced-motion: reduce) {
   body, .face-button, .face-steps i { transition: none; }
+  .face-button span { animation: none; }
 }
 
 .parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
