@@ -13,7 +13,7 @@ import { db, deleteDay, getPlace, saveLog } from '../data/db';
 import { attachPhoto } from '../data/photos';
 import { effectivePollen, missingReason, type Missing } from '../data/pollen';
 import { mood, seasonDates, SPAN } from '../data/season';
-import { emptyLog, POLLEN_KINDS, POLLEN_LEVELS, type DailyLog } from '../data/types';
+import { placeName, emptyLog, POLLEN_KINDS, POLLEN_LEVELS, type DailyLog } from '../data/types';
 import { useObservations } from '../data/useObservations';
 import { dayHref } from '../route';
 
@@ -240,6 +240,10 @@ function Surroundings({
 
   const { place, weather } = saved;
   const pollen = effectivePollen(log, saved.pollen, date, place);
+  // 地域を変えても過去の日の天気は前の地域のままなので、確かなときだけ今の地域名で補う。
+  const weatherPlace =
+    weather?.place ??
+    (place && (!weather?.final || saved.pollen?.cityCode === place.cityCode) ? placeName(place) : null);
   const edited = log.pollenKinds !== null || log.pollenLevel !== null;
   const reason = missingReason(saved.pollen, date, failed);
   const reasonLabel = reason === 'none' && isToday ? 'まだデータがありません' : MISSING_LABEL[reason];
@@ -269,6 +273,7 @@ function Surroundings({
           <span className="row-label">天気</span>
           <span className="row-value">
             {weather ? <WeatherGlance weather={weather} /> : MISSING_LABEL[failed ? 'failed' : 'loading']}
+            {weatherPlace && <small className="place">{weatherPlace}</small>}
           </span>
           <ChevronRight aria-hidden />
         </button>
@@ -328,7 +333,7 @@ function Surroundings({
             <>
               <WeatherGlance weather={weather} />
               <p className="muted">
-                {place.city}・風は最大{Math.round(weather.windMps)}m/s
+                {weatherPlace && `${weatherPlace}・`}風は最大{Math.round(weather.windMps)}m/s
               </p>
             </>
           ) : (

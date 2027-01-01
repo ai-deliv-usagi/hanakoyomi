@@ -17,7 +17,7 @@ async function fill() {
   await addPhoto({ date, createdAt: 1, image: new Uint8Array(70_000).fill(7), thumbnail: new Uint8Array([1, 2]) });
   await setPlace({ cityCode: '13101', prefecture: '東京都', city: '千代田区', latitude: 35.69, longitude: 139.75 });
   await db.pollen.put({ date, cityCode: '13101', count: null, final: true, fetchedAt: 1 });
-  await db.weather.put({ date, description: '晴れ', maxC: 15, minC: 4, windMps: 3, final: true, fetchedAt: 1 });
+  await db.weather.put({ date, description: '晴れ', maxC: 15, minC: 4, windMps: 3, place: '東京都 新宿区', final: true, fetchedAt: 1 });
 }
 
 async function snapshot() {

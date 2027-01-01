@@ -95,8 +95,12 @@ export function LastYearPage({ today }: { today: string }) {
       )}
       <section className="season" aria-label="まとめ">
         <p>
-          {warm && `${warm}。`}
-          {felt ? `${felt}。` : days.every((item) => !item.log) && 'この時期の記録はまだありません。'}
+          {warm && <span>{warm}。</span>}
+          {felt ? (
+            <span>{felt}。</span>
+          ) : (
+            days.every((item) => !item.log) && <span>この時期の記録はまだありません。</span>
+          )}
         </p>
         {compared && <small>{compared}です。</small>}
       </section>

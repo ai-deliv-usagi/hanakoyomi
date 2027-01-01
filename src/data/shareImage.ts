@@ -32,7 +32,7 @@ export async function drawMonth(title: string, blanks: number, days: ShareDay[])
   context.textAlign = 'center';
   text(title, WIDTH / 2, 110, '700 60px');
   ['月', '火', '水', '木', '金', '土', '日'].forEach((label, i) =>
-    text(label, MARGIN + CELL * (i + 0.5), 196, '400 28px', '#4c5d6c'),
+    text(label, MARGIN + CELL * (i + 0.5), 196, '400 28px', '#43535f'),
   );
 
   for (const [index, day] of days.entries()) {
@@ -68,7 +68,7 @@ export async function drawMonth(title: string, blanks: number, days: ShareDay[])
       context.stroke();
       context.setLineDash([]);
     }
-    text(String(index + 1), middle, y + ROW - 14, '400 24px', '#4c5d6c');
+    text(String(index + 1), middle, y + ROW - 14, '400 24px', '#43535f');
   }
 
   PAIN_LABELS.forEach((label, pain) => {
