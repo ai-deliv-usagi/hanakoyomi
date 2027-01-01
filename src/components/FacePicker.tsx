@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useRef, useState, type PointerEvent } from 'react';
 import { PAIN_LABELS } from '../data/types';
 import { Face } from './Face';
+import { useNoFling } from './useNoFling';
 
 /** 1段階にあたる指の移動量。端から端まで1回でなぞれる長さにする。 */
 const STEP_PX = 56;
@@ -23,6 +24,7 @@ export function FacePicker({
   const shown = value ?? previous ?? 1;
   const drag = useRef<{ x: number; from: number; last: number | null } | null>(null);
   const moved = useRef(false);
+  const section = useNoFling<HTMLElement>(moved);
   const [offset, setOffset] = useState<number | null>(null);
 
   function choose(pain: number) {
@@ -53,6 +55,7 @@ export function FacePicker({
 
   return (
     <section
+      ref={section}
       className="face-picker"
       aria-label="つらさ"
       onPointerDown={(event) => {
