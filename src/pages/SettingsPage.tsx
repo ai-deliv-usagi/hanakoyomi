@@ -1,12 +1,10 @@
-import { useLiveQuery } from 'dexie-react-hooks';
-import { Download, Plus, Upload, X } from 'lucide-react';
-import { useRef, useState, type FormEvent } from 'react';
+import { Download, Upload } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { Dialog } from '../components/Dialog';
 import { PhotoImport } from '../components/PhotoImport';
 import { PlacePicker } from '../components/PlacePicker';
 import { BackupError, exportBackup, importBackup } from '../data/backup';
 import { toDateKey } from '../data/dates';
-import { addExtra, db } from '../data/db';
 
 export function SettingsPage() {
   return (
@@ -24,7 +22,6 @@ export function SettingsPage() {
         <PhotoImport />
       </section>
       <BackupSection />
-      <ExtraSection />
       <section className="card" aria-label="データについて">
         <h2>データについて</h2>
         <p>
@@ -149,49 +146,4 @@ async function saveFile(file: File): Promise<void> {
   link.download = file.name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
-
-function ExtraSection() {
-  const extras = useLiveQuery(() => db.extras.toArray()) ?? [];
-  const [label, setLabel] = useState('');
-  const [message, setMessage] = useState('');
-
-  async function add(event: FormEvent) {
-    event.preventDefault();
-    const added = await addExtra(label).catch(() => null);
-    if (added) setLabel('');
-    setMessage(added === null ? '追加できませんでした。' : added ? '追加しました。' : '空欄か、登録済みです。');
-  }
-
-  return (
-    <section className="card" aria-label="薬・行動の選択肢">
-      <h2>薬・行動の選択肢</h2>
-      <p className="muted">外しても、これまでの記録は残ります。</p>
-      <form onSubmit={(event) => void add(event)}>
-        <label>
-          追加する選択肢
-          <input value={label} onChange={(event) => setLabel(event.target.value)} />
-        </label>
-        <button type="submit" className="outlined">
-          <Plus aria-hidden />
-          追加
-        </button>
-      </form>
-      {message && <p role="status">{message}</p>}
-      <div className="chips">
-        {extras.map((extra) => (
-          <button
-            key={extra.label}
-            type="button"
-            className="chip"
-            aria-label={`${extra.label}を選択肢から外す`}
-            onClick={() => void db.extras.delete(extra.label)}
-          >
-            {extra.label}
-            <X aria-hidden />
-          </button>
-        ))}
-      </div>
-    </section>
-  );
 }

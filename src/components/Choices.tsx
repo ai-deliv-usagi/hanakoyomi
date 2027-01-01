@@ -1,25 +1,3 @@
-import { PAIN_LABELS, PAINS } from '../data/types';
-
-/** 0〜5から1つ選ぶ。選んだものをもう一度押すと未入力に戻る。 */
-export function PainPicker({ value, onChange }: { value: number | null; onChange: (value: number | null) => void }) {
-  return (
-    <div className="choices" role="group" aria-label="つらさ">
-      {PAINS.map((pain) => (
-        <button
-          key={pain}
-          type="button"
-          className={`choice score-${pain}`}
-          aria-pressed={value === pain}
-          onClick={() => onChange(value === pain ? null : pain)}
-        >
-          <strong>{pain}</strong>
-          {PAIN_LABELS[pain]}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export function LevelPicker({
   levels,
   value,

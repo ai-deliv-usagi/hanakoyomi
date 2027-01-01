@@ -1,10 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
+import { Face } from '../components/Face';
 import { JpegImage } from '../components/Photos';
 import { parseDateKey, toDateKey } from '../data/dates';
 import { db } from '../data/db';
-import { PAIN_LABELS, PAINS, type Photo } from '../data/types';
+import { PAIN_LABELS, type Photo } from '../data/types';
 import { dayHref } from '../route';
 
 export function CalendarPage({ today }: { today: string }) {
@@ -64,7 +65,7 @@ export function CalendarPage({ today }: { today: string }) {
               <button
                 key={date}
                 type="button"
-                className={`day ${pain === null ? '' : `score-${pain}`}`}
+                className={`day ${pain === null ? '' : `pain-${pain}`}`}
                 style={index === 0 ? { gridColumnStart: ((month.getDay() + 6) % 7) + 1 } : undefined}
                 disabled={date > today}
                 aria-current={date === today ? 'date' : undefined}
@@ -77,17 +78,17 @@ export function CalendarPage({ today }: { today: string }) {
                   window.location.hash = dayHref(date, today);
                 }}
               >
-                {thumbnail && <JpegImage bytes={thumbnail} alt="" />}
+                {thumbnail ? <JpegImage bytes={thumbnail} alt="" /> : pain !== null && <Face pain={pain} />}
                 <span>{index + 1}</span>
               </button>
             );
           })}
         </div>
         <ul className="legend">
-          {PAINS.map((score) => (
-            <li key={score}>
-              <i className={`score-${score}`} />
-              {score} {PAIN_LABELS[score]}
+          {PAIN_LABELS.map((label, pain) => (
+            <li key={label}>
+              <Face pain={pain} />
+              {label}
             </li>
           ))}
         </ul>

@@ -1,35 +1,30 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Camera, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Camera, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Chips, LevelPicker, PainPicker } from '../components/Choices';
+import { Chips, LevelPicker } from '../components/Choices';
+import { Dialog } from '../components/Dialog';
+import { Face } from '../components/Face';
+import { FacePicker } from '../components/FacePicker';
+import { PartPicker } from '../components/PartPicker';
 import { JpegImage, PhotoStrip } from '../components/Photos';
 import { PlacePicker } from '../components/PlacePicker';
 import { addDays, formatDate, yearsBefore } from '../data/dates';
 import { db, deleteDay, getPlace, saveLog } from '../data/db';
 import { attachPhoto } from '../data/photos';
 import { effectivePollen } from '../data/pollen';
-import {
-  emptyLog,
-  EXTRAS,
-  FABRICS,
-  PAIN_LABELS,
-  POLLEN_KINDS,
-  POLLEN_LEVELS,
-  SYMPTOMS,
-  type DailyLog,
-} from '../data/types';
+import { emptyLog, PAIN_LABELS, POLLEN_KINDS, POLLEN_LEVELS, type DailyLog } from '../data/types';
 import { useObservations } from '../data/useObservations';
 import { dayHref } from '../route';
 
 /** 1日分の入力。日付ごとに key を変えて使い、別の日の入力を持ち越さない。 */
 export function DayPage({ date, today }: { date: string; today: string }) {
-  const [log, setLog] = useState<DailyLog>();
+  const [opened, setOpened] = useState<{ log: DailyLog; previous: number | null }>();
   const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
-    db.logs.get(date).then(
-      (saved) => active && setLog(saved ?? emptyLog(date)),
+    db.logs.bulkGet([date, addDays(date, -1)]).then(
+      ([saved, before]) => active && setOpened({ log: saved ?? emptyLog(date), previous: before?.pain ?? null }),
       () =>
         active &&
         setError('記録を開けませんでした。プライベートブラウズを使っている場合は、通常の画面で開き直してください。'),
@@ -39,18 +34,8 @@ export function DayPage({ date, today }: { date: string; today: string }) {
     };
   }, [date]);
 
-  return (
-    <>
-      <header className="page-header">
-        <h1>はなこよみ</h1>
-        {date !== today && <a href="#/">今日へ</a>}
-      </header>
-      <DateBar date={date} today={today} />
-      {error && <p role="alert">{error}</p>}
-      {date === today && <LastYearLink today={today} />}
-      {log && <DayForm log={log} setLog={setLog} today={today} />}
-    </>
-  );
+  if (error) return <p role="alert">{error}</p>;
+  return opened ? <DayForm initial={opened.log} previous={opened.previous} today={today} /> : null;
 }
 
 function DateBar({ date, today }: { date: string; today: string }) {
@@ -104,19 +89,20 @@ function LastYearLink({ today }: { today: string }) {
   const day = offset === 0 ? '去年の今日' : `去年の${Number(log.date.slice(5, 7))}/${Number(log.date.slice(8))}`;
   return (
     <a className="last-year-link" href="#/last-year">
-      {photo && <JpegImage bytes={photo.thumbnail} alt="" />}
+      {photo ? <JpegImage bytes={photo.thumbnail} alt="" /> : log.pain !== null && <Face pain={log.pain} />}
       <span>
         <strong>{log.pain === null ? `${day}の記録` : `${day}は「${PAIN_LABELS[log.pain]}」`}</strong>
-        <small>{log.memo || log.fabrics.join('・') || 'コーデと花粉を見る'}</small>
+        <small>{log.memo || 'コーデと花粉を見る'}</small>
       </span>
       <ChevronRight aria-hidden />
     </a>
   );
 }
 
-function DayForm({ log, setLog, today }: { log: DailyLog; setLog: (log: DailyLog) => void; today: string }) {
+function DayForm({ initial, previous, today }: { initial: DailyLog; previous: number | null; today: string }) {
+  const [log, setLog] = useState(initial);
   const [failed, setFailed] = useState(false);
-  const customExtras = useLiveQuery(() => db.extras.toArray()) ?? [];
+  const [writing, setWriting] = useState(false);
   const isToday = log.date === today;
   // 続けて操作されても、画面の更新を待たずに最新の内容へ重ねる。
   const latest = useRef(log);
@@ -139,68 +125,56 @@ function DayForm({ log, setLog, today }: { log: DailyLog; setLog: (log: DailyLog
       latest.current = emptyLog(log.date);
       setLog(latest.current);
       setFailed(false);
+      setWriting(false);
     } catch {
       setFailed(true);
     }
   }
 
-  const done = log.pain !== null;
-  const details = log.extras.length + (log.memo ? 1 : 0);
   return (
-    <>
-      <section className="card" aria-label="つらさと症状">
-        <h2>どのくらいつらい？</h2>
-        <PainPicker value={log.pain} onChange={(pain) => update({ pain })} />
-        {log.pain !== null && log.pain > 0 && (
-          <Chips label="症状" options={SYMPTOMS} selected={log.symptoms} onChange={(symptoms) => update({ symptoms })} />
-        )}
-        <p className={`done ${done && !failed ? 'is-done' : ''}`} role="status">
-          {failed
-            ? '⚠ 保存できませんでした。もう一度入力するか、ページを開き直してください。'
-            : done
-              ? `${isToday ? '今日' : 'この日'}の記録は完了です`
-              : 'つらさを選べば完了です（自動で保存）'}
-        </p>
-      </section>
+    <div className={`day-page ${log.pain === null ? '' : `pain-${log.pain}`}`}>
+      <DateBar date={log.date} today={today} />
+      <PollenLine log={log} today={today} update={update} />
+      {isToday ? <LastYearLink today={today} /> : <a className="to-today" href="#/">今日へ</a>}
+      {failed && (
+        <p role="alert">保存できませんでした。もう一度入力するか、ページを開き直してください。</p>
+      )}
 
-      <PollenSection log={log} today={today} update={update} />
+      <FacePicker value={log.pain} previous={previous} isToday={isToday} onChange={(pain) => update({ pain })} />
+      {log.pain !== null && log.pain > 0 && (
+        <PartPicker selected={log.symptoms} onChange={(symptoms) => update({ symptoms })} />
+      )}
 
-      <section className="card" aria-label="コーデ">
-        <h2>{isToday ? '今日のコーデ' : 'この日のコーデ'}</h2>
-        <PhotoField date={log.date} />
-        <p className="muted">上着の素材</p>
-        <Chips label="上着の素材" options={FABRICS} selected={log.fabrics} onChange={(fabrics) => update({ fabrics })} />
-      </section>
-
-      <details className="card">
-        <summary>
-          ひとこと・薬・行動
-          {details > 0 && <small>{details}件</small>}
-        </summary>
-        <label>
-          ひとこと
+      <PhotoField date={log.date} isToday={isToday} />
+      <button type="button" className="memo-button" onClick={() => setWriting(true)}>
+        <Pencil aria-hidden />
+        <span>{log.memo || 'ひとこと'}</span>
+      </button>
+      {writing && (
+        <Dialog title="ひとこと" onClose={() => setWriting(false)}>
           <textarea
-            rows={3}
+            aria-label="ひとこと"
+            rows={5}
             placeholder="川沿いを歩いたら急に目がかゆくなった、など"
             value={log.memo}
             onChange={(event) => update({ memo: event.target.value })}
           />
-        </label>
-        <Chips
-          label="薬・行動"
-          options={[...EXTRAS, ...customExtras.map(({ label }) => label)]}
-          selected={log.extras}
-          onChange={(extras) => update({ extras })}
-        />
-        <button type="button" className="danger" onClick={() => void removeDay()}>
-          この日の記録を削除
-        </button>
-      </details>
-    </>
+          <div className="actions">
+            <button type="button" className="danger" onClick={() => void removeDay()}>
+              この日の記録を削除
+            </button>
+            <button type="button" className="primary" onClick={() => setWriting(false)}>
+              閉じて戻る
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </div>
   );
 }
 
-function PollenSection({
+/** 花粉と天気の自動入力。1行だけ見せ、違うときにタップして直す。 */
+function PollenLine({
   log,
   today,
   update,
@@ -211,6 +185,7 @@ function PollenSection({
 }) {
   const { date } = log;
   const isToday = date === today;
+  const [editing, setEditing] = useState(false);
   const saved = useLiveQuery(
     async () => ({ place: await getPlace(), pollen: await db.pollen.get(date), weather: await db.weather.get(date) }),
     [date],
@@ -220,55 +195,69 @@ function PollenSection({
     isToday ? [0, -1, -2, -3, -4, -5, -6].map((offset) => addDays(today, offset)) : [date],
     saved?.place?.cityCode,
   );
-  if (!saved) return null;
+  if (!saved) return <div className="pollen-line" />;
 
   const { place, weather } = saved;
   const pollen = effectivePollen(log, saved.pollen, date, place);
   const edited = log.pollenKinds !== null || log.pollenLevel !== null;
+  const summary = [
+    [pollen.kinds.join('・') || '花粉', pollen.level ?? 'データなし'].join(' '),
+    weather && `${weather.description} ${Math.round(weather.maxC)}℃`,
+  ]
+    .filter(Boolean)
+    .join('・');
   return (
-    <section className="card" aria-label="花粉">
-      <div className="card-title">
-        <h2>花粉</h2>
-        {weather && (
-          <span className="muted">
-            {weather.description} {Math.round(weather.maxC)}℃/{Math.round(weather.minC)}℃
-          </span>
-        )}
-      </div>
-      {!place && (
-        <div className="notice">
-          <p>地域を選ぶと、花粉の量と天気が自動で入ります。</p>
-          <PlacePicker />
-        </div>
+    <>
+      <button type="button" className="pollen-line" onClick={() => setEditing(true)}>
+        {place || edited ? summary : '地域を選ぶと、花粉と天気が自動で入ります'}
+        <ChevronRight aria-hidden />
+      </button>
+      {editing && (
+        <Dialog title="花粉と天気" onClose={() => setEditing(false)}>
+          {!place && (
+            <div className="notice">
+              <p>地域を選ぶと、花粉の量と天気が自動で入ります。</p>
+              <PlacePicker />
+            </div>
+          )}
+          <Chips
+            label="花粉の種類"
+            options={place?.cityCode.startsWith('01') ? [...POLLEN_KINDS, 'シラカバ'] : POLLEN_KINDS}
+            selected={pollen.kinds}
+            onChange={(pollenKinds) => update({ pollenKinds })}
+          />
+          <LevelPicker levels={POLLEN_LEVELS} value={pollen.level} onChange={(pollenLevel) => update({ pollenLevel })} />
+          <p className="muted">
+            {pollen.count !== null
+              ? `実測 ${isToday ? '今日ここまで' : '1日で'}${pollen.count}個・種類は時期からの推定`
+              : failed
+                ? '花粉と天気を取得できませんでした'
+                : place
+                  ? '実測データなし・種類は時期からの推定'
+                  : ''}
+          </p>
+          {weather && (
+            <p className="muted">
+              {weather.description} 最高{Math.round(weather.maxC)}℃・最低{Math.round(weather.minC)}℃
+            </p>
+          )}
+          <div className="actions">
+            {edited && (
+              <button type="button" className="text" onClick={() => update({ pollenKinds: null, pollenLevel: null })}>
+                自動に戻す
+              </button>
+            )}
+            <button type="button" className="primary" onClick={() => setEditing(false)}>
+              閉じて戻る
+            </button>
+          </div>
+        </Dialog>
       )}
-      <Chips
-        label="花粉の種類"
-        options={place?.cityCode.startsWith('01') ? [...POLLEN_KINDS, 'シラカバ'] : POLLEN_KINDS}
-        selected={pollen.kinds}
-        onChange={(pollenKinds) => update({ pollenKinds })}
-      />
-      <LevelPicker levels={POLLEN_LEVELS} value={pollen.level} onChange={(pollenLevel) => update({ pollenLevel })} />
-      <div className="card-title">
-        <span className="muted">
-          {pollen.count !== null
-            ? `実測 ${isToday ? '今日ここまで' : '1日で'}${pollen.count}個・種類は時期からの推定`
-            : failed
-              ? '花粉と天気を取得できませんでした'
-              : place
-                ? '実測データなし・種類は時期からの推定'
-                : ''}
-        </span>
-        {edited && (
-          <button type="button" className="text" onClick={() => update({ pollenKinds: null, pollenLevel: null })}>
-            自動に戻す
-          </button>
-        )}
-      </div>
-    </section>
+    </>
   );
 }
 
-function PhotoField({ date }: { date: string }) {
+function PhotoField({ date, isToday }: { date: string; isToday: boolean }) {
   const photos = useLiveQuery(() => db.photos.where('date').equals(date).toArray(), [date]) ?? [];
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -287,8 +276,8 @@ function PhotoField({ date }: { date: string }) {
   }
 
   return (
-    <>
-      <PhotoStrip photos={photos} deletable />
+    <div className="photo-field">
+      {photos.length > 0 && <PhotoStrip photos={photos} deletable />}
       <input
         ref={input}
         type="file"
@@ -302,11 +291,11 @@ function PhotoField({ date }: { date: string }) {
           void add(files);
         }}
       />
-      <button type="button" className="outlined" disabled={busy} onClick={() => input.current!.click()}>
+      <button type="button" className="camera" disabled={busy} onClick={() => input.current!.click()}>
         <Camera aria-hidden />
-        {busy ? '保存中…' : photos.length > 0 ? '写真を追加' : 'コーデの写真を撮る・選ぶ'}
+        {busy ? '保存中…' : photos.length > 0 ? '追加' : isToday ? '今日のコーデを撮る' : 'この日のコーデを選ぶ'}
       </button>
       {error && <p role="alert">{error}</p>}
-    </>
+    </div>
   );
 }

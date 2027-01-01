@@ -1,14 +1,12 @@
 import Dexie, { type EntityTable } from 'dexie';
-import { fromLegacy, type LegacyLog } from './legacy';
-import { emptyLog, EXTRAS, type DailyLog, type Photo, type Place, type Pollen, type Weather } from './types';
+import { fromLegacy, simplify, type DetailedLog, type LegacyLog } from './legacy';
+import { emptyLog, type DailyLog, type Photo, type Place, type Pollen, type Weather } from './types';
 
 export class HanakoyomiDb extends Dexie {
   logs!: EntityTable<DailyLog, 'date'>;
   photos!: EntityTable<Photo, 'id'>;
   pollen!: EntityTable<Pollen, 'date'>;
   weather!: EntityTable<Weather, 'date'>;
-  /** 自分で追加した「行動など」の選択肢。 */
-  extras!: EntityTable<{ label: string }, 'label'>;
   settings!: EntityTable<{ key: 'place'; value: Place }, 'key'>;
 
   constructor(name = 'hanakoyomi') {
@@ -28,10 +26,15 @@ export class HanakoyomiDb extends Dexie {
         });
         // 以前の天気は「その時の気温」だったので、消して最高・最低気温を取り直す。
         await tx.table('weather').clear();
-        const tags: { label: string }[] = await tx.table('customTags').toArray();
-        await tx.table('extras').bulkPut(tags.map(({ label }) => ({ label })));
       });
     this.version(3).stores({ customTags: null, medicines: null });
+    this.version(4)
+      .stores({ extras: null })
+      .upgrade((tx) =>
+        tx.table('logs').toCollection().modify((value, ref) => {
+          ref.value = simplify(value as DetailedLog);
+        }),
+      );
   }
 }
 
@@ -58,14 +61,6 @@ export async function deleteDay(date: string): Promise<void> {
     await db.logs.delete(date);
     await db.photos.where('date').equals(date).delete();
   });
-}
-
-/** 追加したら true。空欄や登録済みなら false。 */
-export async function addExtra(label: string): Promise<boolean> {
-  const trimmed = label.trim();
-  if (!trimmed || (EXTRAS as readonly string[]).includes(trimmed) || (await db.extras.get(trimmed))) return false;
-  await db.extras.add({ label: trimmed });
-  return true;
 }
 
 export const getPlace = async (): Promise<Place | null> => (await db.settings.get('place'))?.value ?? null;

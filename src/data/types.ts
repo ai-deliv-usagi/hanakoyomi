@@ -1,37 +1,22 @@
-export const SYMPTOMS = ['くしゃみ', '鼻水', '鼻づまり', '目のかゆみ', 'のど', 'だるさ'] as const;
+export const SYMPTOMS = ['鼻', '目', 'のど'] as const;
 
-/** 0〜5のつらさ。添字がスコアになる。 */
-export const PAIN_LABELS = ['なし', '軽い', '少し', '少し強い', '強い', 'かなり強い'] as const;
-export const PAINS = [0, 1, 2, 3, 4, 5] as const;
+/** つらさの段階。添字が保存される値になる。 */
+export const PAIN_LABELS = ['元気', '少しつらい', 'つらい', 'かなりつらい'] as const;
 
 /** 北海道ではこれにシラカバを加える。 */
 export const POLLEN_KINDS = ['スギ', 'ヒノキ', 'イネ科', 'ブタクサ'] as const;
 export const POLLEN_LEVELS = ['少ない', 'やや多い', '多い', '非常に多い'] as const;
 
-export const FABRICS = ['つるつる', '綿', 'ニット', 'ウール'] as const;
-export const EXTRAS = [
-  '薬を飲んだ',
-  'マスク',
-  '眼鏡',
-  '長く外にいた',
-  '電車・バス',
-  '窓を開けた',
-  '外に干した',
-  '寝不足',
-] as const;
-
 export interface DailyLog {
   /** 端末の現地日付。YYYY-MM-DD */
   date: string;
-  /** 未入力は null。「なし」の 0 と区別する。 */
+  /** 未入力は null。「元気」の 0 と区別する。 */
   pain: number | null;
   symptoms: string[];
   /** null は自動（時期と地域からの推定）に任せている状態。 */
   pollenKinds: string[] | null;
   /** null は自動（実測値からの判定）に任せている状態。 */
   pollenLevel: string | null;
-  fabrics: string[];
-  extras: string[];
   memo: string;
   createdAt: number;
   updatedAt: number;
@@ -83,8 +68,6 @@ export function emptyLog(date: string, now = Date.now()): DailyLog {
     symptoms: [],
     pollenKinds: null,
     pollenLevel: null,
-    fabrics: [],
-    extras: [],
     memo: '',
     createdAt: now,
     updatedAt: now,

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { exportBackup, importBackup } from '../src/data/backup';
-import { addExtra, addPhoto, db, saveLog, setPlace } from '../src/data/db';
+import { addPhoto, db, saveLog, setPlace } from '../src/data/db';
 import { emptyLog } from '../src/data/types';
 
 const date = '2026-03-01';
@@ -9,14 +9,11 @@ const date = '2026-03-01';
 async function fill() {
   await saveLog({
     ...emptyLog(date),
-    pain: 3,
-    symptoms: ['鼻水'],
+    pain: 2,
+    symptoms: ['鼻'],
     pollenKinds: ['ヒノキ'],
-    fabrics: ['ウール'],
-    extras: ['サングラス'],
     memo: 'メモ',
   });
-  await addExtra('サングラス');
   await addPhoto({ date, createdAt: 1, image: new Uint8Array(70_000).fill(7), thumbnail: new Uint8Array([1, 2]) });
   await setPlace({ cityCode: '13101', prefecture: '東京都', city: '千代田区', latitude: 35.69, longitude: 139.75 });
   await db.pollen.put({ date, cityCode: '13101', count: null, final: true, fetchedAt: 1 });
@@ -68,7 +65,7 @@ test('壊れたファイルは断り、何も変更しない', async () => {
     '{"app":"other"}',
     broken((data) => (data.version = 99)),
     broken((data) => (data.logs[0].date = '2026-02-31')),
-    broken((data) => (data.logs[0].pain = 9)),
+    broken((data) => (data.logs[0].pain = 4)),
     broken((data) => (data.photos[0].image = '***')),
     broken((data) => delete data.logs[0].memo),
     broken((data) => (data.photos[0].date = '2026-03-09')),
@@ -76,6 +73,22 @@ test('壊れたファイルは断り、何も変更しない', async () => {
     await expect(importBackup(text)).rejects.toThrow(/バックアップ/);
   }
   expect(await snapshot()).toEqual(before);
+});
+
+test('ひとつ前の形式のファイルを、今の4段階にして読み込める', async () => {
+  await fill();
+  const data = JSON.parse(await exportBackup());
+  Object.assign(data, { version: 2, extras: ['サングラス'] });
+  Object.assign(data.logs[0], { pain: 5, symptoms: ['鼻水', 'くしゃみ', 'だるさ'], fabrics: ['ウール'], extras: ['サングラス'] });
+  await db.logs.clear();
+  await importBackup(JSON.stringify(data));
+  const log = (await db.logs.get(date))!;
+  expect(log).toMatchObject({
+    pain: 3,
+    symptoms: ['鼻'],
+    memo: 'メモ\n症状: 鼻水・くしゃみ・だるさ\n上着: ウール\nサングラス',
+  });
+  expect(log).not.toHaveProperty('fabrics');
 });
 
 test('以前の形式（Flutter版）のファイルを、今の形にして読み込める', async () => {
@@ -88,12 +101,10 @@ test('以前の形式（Flutter版）のファイルを、今の形にして読�
   expect(await importBackup(JSON.stringify(data))).toBe(1);
   const log = (await db.logs.toArray())[0]!;
   expect(log).toMatchObject({
-    pain: 4,
-    symptoms: ['鼻水'],
+    pain: 2,
+    symptoms: ['鼻'],
     pollenLevel: '多い',
-    fabrics: ['つるつる'],
-    extras: ['薬を飲んだ', 'マスク'],
   });
-  expect(log.memo).toMatch(/^ブラウザ確認メモ\n朝: 朝からつらい\n薬: \d\d:\d\d 薬A 1錠 効き目2\/5 副作用: 眠気$/);
+  expect(log.memo).toMatch(/^ブラウザ確認メモ\n朝: 朝からつらい\n薬: \d\d:\d\d 薬A 1錠 効き目2\/5 副作用: 眠気\n症状: 鼻水\n上着: つるつる\n薬を飲んだ・マスク$/);
   expect([...(await db.photos.toArray())[0]!.image.slice(0, 2)]).toEqual([0xff, 0xd8]);
 });

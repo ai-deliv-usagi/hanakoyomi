@@ -1,46 +1,79 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import { App } from '../src/App';
 import { addDays, toDateKey, yearsBefore } from '../src/data/dates';
-import { addExtra, addPhoto, db, saveLog } from '../src/data/db';
+import { addPhoto, db, saveLog } from '../src/data/db';
 import { emptyLog } from '../src/data/types';
 
 const today = toDateKey(new Date());
 const yesterday = addDays(today, -1);
 const lastYear = yearsBefore(today, 1);
-const memo = () => screen.findByLabelText<HTMLTextAreaElement>('ひとこと');
-const pain = (name: RegExp) =>
-  within(screen.getByRole('group', { name: 'つらさ' })).getByRole('button', { name });
+const face = () => screen.findByRole('region', { name: 'つらさ' });
+const status = () => screen.getByRole('status').textContent;
+const openMemo = async (user: ReturnType<typeof userEvent.setup>, name: RegExp | string = 'ひとこと') => {
+  await user.click(await screen.findByRole('button', { name }));
+  return screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'ひとこと' });
+};
+const swipe = (target: HTMLElement, ...xs: number[]) => {
+  const at = (clientX: number) => ({ clientX, clientY: 300, pointerId: 1, isPrimary: true });
+  fireEvent.pointerDown(target, at(xs[0]!));
+  for (const x of xs.slice(1)) fireEvent.pointerMove(target, at(x));
+  fireEvent.pointerUp(target, at(xs.at(-1)!));
+  fireEvent.click(target, { detail: 1 });
+};
 
-test('つらさを選ぶだけで完了し、開き直しても残る', async () => {
+test('顔をなぞってつらさを記録し、開き直しても残る', async () => {
   const user = userEvent.setup();
   const { unmount } = render(<App />);
-  await memo();
-  expect(screen.getByRole('status').textContent).toContain('つらさを選べば完了');
-  await user.click(pain(/^3/));
-  expect(screen.getByRole('status').textContent).toBe('今日の記録は完了です');
-  await user.click(screen.getByRole('button', { name: '鼻水' }));
-  await user.click(screen.getByRole('button', { name: 'ウール' }));
-  await waitFor(async () =>
-    expect(await db.logs.get(today)).toMatchObject({ pain: 3, symptoms: ['鼻水'], fabrics: ['ウール'] }),
-  );
+  await face();
+  expect(status()).toContain('今日はどう？');
+  expect(screen.queryByRole('button', { name: '鼻' })).toBeNull();
+
+  swipe(screen.getByRole('button', { name: /で記録$/ }), 100, 130, 200, 330);
+  expect(status()).toContain('かなりつらい');
+  swipe(screen.getByRole('button', { name: /^つらさ: / }), 300, 240);
+  expect(status()).toContain('つらい記録しました');
+  await user.click(screen.getByRole('button', { name: '鼻' }));
+  await waitFor(async () => expect(await db.logs.get(today)).toMatchObject({ pain: 2, symptoms: ['鼻'] }));
 
   unmount();
   render(<App />);
-  await memo();
-  expect(pain(/^3/).getAttribute('aria-pressed')).toBe('true');
+  await face();
+  expect(screen.getByRole('button', { name: 'つらさ: つらい' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '鼻' }).getAttribute('aria-pressed')).toBe('true');
 });
 
-test('「なし」と未入力を区別し、押し直すと未入力に戻る', async () => {
+test('昨日と同じなら、顔をタップするだけで記録できる', async () => {
+  await saveLog({ ...emptyLog(yesterday), pain: 3 });
+  render(<App />);
+  await face();
+  expect(status()).toContain('昨日と同じなら顔をタップ');
+  expect((await db.logs.get(today))?.pain).toBeUndefined();
+  const button = screen.getByRole('button', { name: '「かなりつらい」で記録' });
+  swipe(button, 200, 204);
+  await waitFor(async () => expect((await db.logs.get(today))?.pain).toBe(3));
+});
+
+test('なぞらなくても、矢印のボタンで選べる', async () => {
   const user = userEvent.setup();
   render(<App />);
-  await memo();
-  await user.click(pain(/^0/));
+  await face();
+  await user.click(screen.getByRole('button', { name: '楽なほうへ' }));
   await waitFor(async () => expect((await db.logs.get(today))?.pain).toBe(0));
-  expect(screen.queryByRole('button', { name: '鼻水' })).toBeNull();
-  await user.click(pain(/^0/));
-  await waitFor(async () => expect((await db.logs.get(today))?.pain).toBeNull());
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: '楽なほうへ' }).disabled).toBe(true);
+  expect(screen.queryByRole('button', { name: '鼻' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'つらいほうへ' }));
+  await waitFor(async () => expect((await db.logs.get(today))?.pain).toBe(1));
+});
+
+test('縦のスクロールやわずかな揺れでは、つらさを変えない', async () => {
+  await saveLog({ ...emptyLog(today), pain: 1 });
+  render(<App />);
+  await face();
+  swipe(screen.getByRole('button', { name: 'つらさ: 少しつらい' }), 200, 206, 199);
+  expect(status()).toContain('少しつらい');
+  expect((await db.logs.get(today))?.pain).toBe(1);
 });
 
 test('花粉は手で直せて、自動にも戻せる', async () => {
@@ -48,6 +81,7 @@ test('花粉は手で直せて、自動にも戻せる', async () => {
   await db.pollen.put({ date: today, cityCode: '13101', count: 60, final: false, fetchedAt: Date.now() });
   render(<App />);
   const level = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
+  await user.click(await screen.findByRole('button', { name: /非常に多い|地域を選ぶと/ }));
   await screen.findByText(/今日ここまで60個/);
   expect(level('非常に多い')).toBe('true');
   await user.click(screen.getByRole('button', { name: '少ない' }));
@@ -60,9 +94,9 @@ test('花粉は手で直せて、自動にも戻せる', async () => {
 test('見ただけの日には記録を作らない', async () => {
   const user = userEvent.setup();
   render(<App />);
-  await memo();
+  await face();
   await user.click(screen.getByRole('link', { name: '前の日' }));
-  await screen.findByText('この日のコーデ');
+  await screen.findByText('この日はどうだった？');
   expect(await db.logs.count()).toBe(0);
 });
 
@@ -71,28 +105,28 @@ test('別の日に移ると、その日の内容だけを表示・編集する',
   await saveLog({ ...emptyLog(yesterday), memo: '昨日のメモ' });
   const user = userEvent.setup();
   render(<App />);
-  expect((await memo()).value).toBe('今日のメモ');
+  await screen.findByRole('button', { name: '今日のメモ' });
 
   await user.click(screen.getByRole('link', { name: '前の日' }));
-  await waitFor(async () => expect((await memo()).value).toBe('昨日のメモ'));
-  await user.type(await memo(), 'を修正');
+  await user.type(await openMemo(user, '昨日のメモ'), 'を修正');
+  await user.click(screen.getByRole('button', { name: '閉じて戻る' }));
   await user.click(screen.getByRole('link', { name: '今日へ' }));
-  await waitFor(async () => expect((await memo()).value).toBe('今日のメモ'));
+  await screen.findByRole('button', { name: '今日のメモ' });
 
   expect((await db.logs.get(yesterday))?.memo).toBe('昨日のメモを修正');
   expect((await db.logs.get(today))?.memo).toBe('今日のメモ');
 });
 
 test('去年の今日のコーデとつらさを、記録画面から開ける', async () => {
-  await saveLog({ ...emptyLog(lastYear), pain: 4, symptoms: ['鼻水'], fabrics: ['つるつる'], memo: '払うだけで落ちた' });
+  await saveLog({ ...emptyLog(lastYear), pain: 2, symptoms: ['鼻'], memo: '払うだけで落ちた' });
   await addPhoto({ date: lastYear, createdAt: 1, image: new Uint8Array([1]), thumbnail: new Uint8Array([2]) });
   await saveLog({ ...emptyLog(addDays(lastYear, 1)), pain: 1, memo: '翌日' });
   await db.pollen.put({ date: lastYear, cityCode: '13101', count: 35, final: true, fetchedAt: 1 });
   const user = userEvent.setup();
   render(<App />);
-  await user.click(await screen.findByRole('link', { name: /去年の今日は「強い」/ }));
+  await user.click(await screen.findByRole('link', { name: /去年の今日は「つらい」/ }));
   expect(await screen.findByRole('img', { name: /のコーデ/ })).toBeTruthy();
-  expect(screen.getByRole('region', { name: 'つらさ' }).textContent).toContain('強い鼻水');
+  expect(screen.getByRole('region', { name: 'つらさ' }).textContent).toMatch(/つらい.*鼻/);
   expect(screen.getByRole('region', { name: '花粉' }).textContent).toContain('実測35個');
   expect(screen.getByText('払うだけで落ちた')).toBeTruthy();
 
@@ -108,27 +142,22 @@ test('去年の記録がなければ、写真の取り込みを案内する', as
   expect(screen.getByRole('button', { name: '写真を選ぶ' })).toBeTruthy();
 });
 
+test('取り込みの結果は、写真が画面に出たあとも読める', async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole('link', { name: '去年の今日' }));
+  await user.upload(await screen.findByLabelText('取り込む写真'), new File(['x'], 'a.jpg', { type: 'image/jpeg' }));
+  await screen.findByText(/1枚は撮影日が分からず/);
+  await addPhoto({ date: lastYear, createdAt: 1, image: new Uint8Array([1]), thumbnail: new Uint8Array([2]) });
+  await screen.findByRole('img', { name: /のコーデ/ });
+  expect(screen.getByText(/1枚は撮影日が分からず/)).toBeTruthy();
+});
+
 test('同じ写真を二度取り込んでも増えない', async () => {
   const photo = { date: lastYear, createdAt: 5, image: new Uint8Array([1]), thumbnail: new Uint8Array([2]) };
   expect(await addPhoto(photo)).toBe(true);
   expect(await addPhoto(photo)).toBe(false);
   expect(await db.photos.count()).toBe(1);
-});
-
-test('追加した選択肢はすぐ選べて、重複は断る', async () => {
-  const user = userEvent.setup();
-  render(<App />);
-  await user.click(screen.getByRole('link', { name: '設定' }));
-  await user.type(await screen.findByLabelText('追加する選択肢'), 'サングラス');
-  await user.click(screen.getByRole('button', { name: '追加' }));
-  await screen.findByText('追加しました。');
-  expect(await addExtra('サングラス')).toBe(false);
-  expect(await addExtra('マスク')).toBe(false);
-
-  await user.click(screen.getByRole('link', { name: '記録' }));
-  await memo();
-  await user.click(screen.getByText('ひとこと・薬・行動'));
-  expect(await screen.findByRole('button', { name: 'サングラス' })).toBeTruthy();
 });
 
 test('地域を一覧から選べる', async () => {
@@ -146,13 +175,13 @@ test('地域を一覧から選べる', async () => {
 test('カレンダーから、その日の記録を開ける', async () => {
   const now = new Date();
   const first = toDateKey(new Date(now.getFullYear(), now.getMonth() - 1, 1));
-  await saveLog({ ...emptyLog(first), memo: '先月の記録', pain: 5 });
+  await saveLog({ ...emptyLog(first), memo: '先月の記録', pain: 3 });
   const user = userEvent.setup();
   render(<App />);
   await user.click(screen.getByRole('link', { name: 'カレンダー' }));
   await user.click(await screen.findByRole('button', { name: '前の月' }));
-  await user.click(await screen.findByRole('button', { name: /月1日 つらさ かなり強い/ }));
-  expect((await memo()).value).toBe('先月の記録');
+  await user.click(await screen.findByRole('button', { name: /月1日 つらさ かなりつらい/ }));
+  expect(await screen.findByRole('button', { name: '先月の記録' })).toBeTruthy();
 });
 
 test('1日分の記録を削除できる', async () => {
@@ -160,9 +189,8 @@ test('1日分の記録を削除できる', async () => {
   vi.spyOn(window, 'confirm').mockReturnValue(true);
   const user = userEvent.setup();
   render(<App />);
-  expect((await memo()).value).toBe('消す');
-  await user.click(screen.getByText('ひとこと・薬・行動'));
+  await openMemo(user, '消す');
   await user.click(screen.getByRole('button', { name: 'この日の記録を削除' }));
-  await waitFor(async () => expect((await memo()).value).toBe(''));
+  await screen.findByRole('button', { name: 'ひとこと' });
   expect(await db.logs.count()).toBe(0);
 });

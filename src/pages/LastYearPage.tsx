@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
+import { Face } from '../components/Face';
 import { PhotoImport } from '../components/PhotoImport';
 import { JpegImage, PhotoStrip } from '../components/Photos';
 import { PlacePicker } from '../components/PlacePicker';
@@ -15,6 +16,8 @@ const OFFSETS = [-2, -1, 0, 1, 2] as const;
 export function LastYearPage({ today }: { today: string }) {
   const [years, setYears] = useState(1);
   const [offset, setOffset] = useState<number>(0);
+  // 取り込んだ写真がこの画面に出ても、結果の知らせを消さない。
+  const [imported, setImported] = useState(false);
   const center = yearsBefore(today, years);
   const dates = OFFSETS.map((days) => addDays(center, days));
   const date = addDays(center, offset);
@@ -102,18 +105,17 @@ export function LastYearPage({ today }: { today: string }) {
       {photo ? (
         <figure className="outfit">
           <JpegImage bytes={photo.image} alt={`${formatDay(date)}のコーデ`} />
-          {day.log!.fabrics.length > 0 && <figcaption>{day.log!.fabrics.join('・')}</figcaption>}
         </figure>
       ) : (
         <section className="card" aria-label="写真なし">
           <p>{day.log ? 'この日の写真はありません。' : 'この日の記録はありません。'}</p>
-          {days.every((item) => item.photos.length === 0) && <PhotoImport />}
         </section>
       )}
       {day.photos.length > 1 && <PhotoStrip photos={day.photos} />}
 
       <div className="two-columns">
         <section className="stat stat-pain" aria-label="つらさ">
+          {pain !== null && <Face pain={pain} />}
           <small>つらさ</small>
           <strong>{pain === null ? '記録なし' : PAIN_LABELS[pain]}</strong>
           {pain ? day.log!.symptoms.join('・') : ''}
@@ -124,8 +126,12 @@ export function LastYearPage({ today }: { today: string }) {
           {pollen.kinds.join('・')}
         </section>
       </div>
-      {day.log && day.log.extras.length > 0 && <p className="memo">{day.log.extras.join('・')}</p>}
       {day.log?.memo && <p className="memo">{day.log.memo}</p>}
+      {(imported || days.every((item) => item.photos.length === 0)) && (
+        <section className="card" aria-label="写真の取り込み">
+          <PhotoImport onStart={() => setImported(true)} />
+        </section>
+      )}
       {!place && (
         <section className="card" aria-label="地域">
           <p>地域を選ぶと、この日の花粉の量と気温も表示します。</p>
