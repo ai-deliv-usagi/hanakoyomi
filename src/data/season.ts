@@ -1,66 +1,41 @@
 import { addDays, yearsBefore } from './dates';
 
-/** その日を含む月の、すべての日。 */
-function monthOf(date: string): string[] {
-  const first = `${date.slice(0, 7)}-01`;
-  return Array.from({ length: 31 }, (_, i) => addDays(first, i)).filter((day) => day.startsWith(date.slice(0, 7)));
+/** 「今ごろ」と呼べる幅。前後1週間なら、毎日少しずつ入れ替わる。 */
+const AROUND_DAYS = 7;
+
+/** 何年か前の、その日の前後1週間。 */
+export function aroundDay(date: string, years: number): string[] {
+  const center = yearsBefore(date, years);
+  return Array.from({ length: AROUND_DAYS * 2 + 1 }, (_, i) => addDays(center, i - AROUND_DAYS));
 }
-
-/** 何年か前の、今日と同じ月。 */
-export const sameMonth = (today: string, years: number): string[] => monthOf(yearsBefore(today, years));
-
-/** 月の残りが1週間を切ったら、これからの参考になる翌月も見せる。 */
-export function upcomingMonth(today: string, years: number): string[] {
-  if (addDays(today, 7).startsWith(today.slice(0, 7))) return [];
-  return monthOf(addDays(sameMonth(today, years).at(-1)!, 1));
-}
-
-export const monthNumber = (date: string): number => Number(date.slice(5, 7));
-
-const PERIODS = ['上旬', '中旬', '下旬'] as const;
-const periodOf = (date: string) => Math.min(2, Math.floor((Number(date.slice(8)) - 1) / 10));
-
-const range = (maxes: number[]) => [Math.round(Math.min(...maxes)), Math.round(Math.max(...maxes))] as const;
 
 /** 「最高8〜12℃くらい」。平均は出さず、幅で伝える。 */
 export function warmth(maxes: number[]): string | null {
   if (maxes.length === 0) return null;
-  const [low, high] = range(maxes);
+  const [low, high] = [Math.round(Math.min(...maxes)), Math.round(Math.max(...maxes))];
   return low === high ? `最高${low}℃くらい` : `最高${low}〜${high}℃くらい`;
 }
 
-/** 月の初めと終わりで気温が違うので、上旬と下旬に分けて伝える。 */
-export function warmthTrend(days: { date: string; maxC: number }[]): string | null {
-  const [early, late] = [0, 2].map((period) =>
-    days.filter((day) => periodOf(day.date) === period).map((day) => day.maxC),
-  );
-  const whole = warmth(days.map((day) => day.maxC));
-  if (early!.length < 5 || late!.length < 5) return whole;
-  const [[low1, high1], [low2, high2]] = [range(early!), range(late!)];
-  if (Math.abs(low1 - low2) <= 2 && Math.abs(high1 - high2) <= 2) return whole;
-  return `最高は上旬${low1}〜${high1}℃、下旬${low2}〜${high2}℃くらい`;
-}
+/** 後ろに文を続けるときと、そこで言い切るときの形。 */
+type Phrase = { joined: string; closed: string };
+const was = (text: string): Phrase => ({ joined: `${text}で`, closed: `${text}でした` });
 
-/** 花粉が月のいつごろ多かったか。 */
-export function pollenTrend(days: { date: string; level: string | null }[]): string | null {
+/** 花粉の量と、シーズンの入り口か終わりか。days は日付順。 */
+export function pollenTrend(days: { level: string | null }[]): Phrase | null {
   const known = days.filter((day) => day.level !== null);
   if (known.length === 0) return null;
   const isHeavy = (day: { level: string | null }) => day.level === '多い' || day.level === '非常に多い';
-  const heavy = PERIODS.map((_, period) => {
-    const own = known.filter((day) => periodOf(day.date) === period);
-    return own.length > 0 && own.filter(isHeavy).length * 2 >= own.length;
-  });
-  const names = PERIODS.filter((_, period) => heavy[period]);
-  if (names.length === 3) return '花粉は1か月を通して多めでした';
-  if (names.length === 0) {
-    if (known.some(isHeavy)) return '花粉が多い日もありました';
-    return known.filter((day) => day.level === '少ない').length * 2 >= known.length
-      ? '花粉は少なめでした'
-      : '花粉はやや多めでした';
-  }
-  if (heavy[2] && !heavy[0]) return `花粉は${names[0]}から多くなりました`;
-  if (heavy[0] && !heavy[2]) return `花粉は${names.at(-1)}まで多めでした`;
-  return `花粉は${names.join('と')}に多めでした`;
+  const mostly = (part: typeof days) => {
+    const own = part.filter((day) => day.level !== null);
+    return own.length > 0 ? own.filter(isHeavy).length * 2 >= own.length : null;
+  };
+  const before = mostly(days.slice(0, AROUND_DAYS));
+  const after = mostly(days.slice(-AROUND_DAYS));
+  if (before === false && after) return { joined: '花粉が増えはじめ', closed: '花粉が増えはじめました' };
+  if (before && after === false) return { joined: '花粉が減りはじめ', closed: '花粉が減りはじめました' };
+  if (mostly(days)) return was('花粉は多め');
+  if (known.some(isHeavy)) return { joined: '花粉が多い日もあり', closed: '花粉が多い日もありました' };
+  return was(known.filter((day) => day.level === '少ない').length * 2 >= known.length ? '花粉は少なめ' : '花粉はやや多め');
 }
 
 const DAYS = ['元気な日', '少しつらい日', 'つらい日', 'かなりつらい日'] as const;
@@ -73,4 +48,13 @@ export function mood(pains: number[]): string | null {
   const modes = counts.flatMap((count, pain) => (count === most ? [pain] : []));
   if (modes.length === 1) return `${DAYS[modes[0]!]}が${pains.length === 1 ? 'ありました' : '多めでした'}`;
   return pains.includes(0) ? '元気な日も、つらい日もありました' : 'つらい日がありました';
+}
+
+/** 「最高8〜12℃くらい。」「花粉は少なめで、少しつらい日が多めでした。」 分かるものだけでつなぐ。 */
+export function summarize(days: { maxC: number | null; level: string | null; pain: number | null }[]): string[] {
+  const warm = warmth(days.flatMap((day) => day.maxC ?? []));
+  const pollen = pollenTrend(days);
+  const felt = mood(days.flatMap((day) => day.pain ?? []));
+  const rest = pollen && felt ? `${pollen.joined}、${felt}` : (pollen?.closed ?? felt);
+  return [warm, rest].flatMap((text) => (text ? [`${text}。`] : []));
 }

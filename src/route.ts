@@ -4,7 +4,7 @@ import { parseDateKey, toDateKey } from './data/dates';
 export type Route =
   | { page: 'day'; date: string }
   | { page: 'calendar' }
-  | { page: 'last-year' }
+  | { page: 'last-year'; date: string }
   | { page: 'settings' };
 
 /** URLの # 以降で画面を切り替える。スマホの「戻る」操作がそのまま使える。 */
@@ -18,14 +18,19 @@ export function useRoute(today: string): Route {
   );
 
   const path = hash.replace(/^#\//, '');
-  if (path === 'calendar' || path === 'last-year' || path === 'settings') return { page: path };
-  const date = path.replace(/^day\//, '');
-  return { page: 'day', date: parseDateKey(date) && date <= today ? date : today };
+  if (path === 'calendar' || path === 'settings') return { page: path };
+  const [page, date = ''] = path.split('/');
+  return { page: page === 'last-year' ? page : 'day', date: parseDateKey(date) && date <= today ? date : today };
 }
 
 /** 今日は日付なしのURLにして、日付が変わったら自動で追従させる。 */
 export function dayHref(date: string, today: string): string {
   return date >= today ? '#/' : `#/day/${date}`;
+}
+
+/** 見ている日の「去年の今ごろ」。 */
+export function lastYearHref(date: string, today: string): string {
+  return date >= today ? '#/last-year' : `#/last-year/${date}`;
 }
 
 /** 開いたまま日付をまたいでも正しい「今日」。 */

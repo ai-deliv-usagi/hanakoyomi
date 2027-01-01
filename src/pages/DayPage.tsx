@@ -12,7 +12,7 @@ import { addDays, formatDate } from '../data/dates';
 import { db, deleteDay, getPlace, saveLog } from '../data/db';
 import { attachPhoto } from '../data/photos';
 import { effectivePollen, missingReason, type Missing } from '../data/pollen';
-import { monthNumber, mood, sameMonth } from '../data/season';
+import { aroundDay, mood } from '../data/season';
 import { placeName, emptyLog, POLLEN_KINDS, POLLEN_LEVELS, type DailyLog } from '../data/types';
 import { useObservations } from '../data/useObservations';
 import { dayHref } from '../route';
@@ -80,12 +80,12 @@ function DayHeader({ date, today, recorded }: { date: string; today: string; rec
   );
 }
 
-/** 去年の同じ月に記録があれば、そのまとめへ案内する。 */
+/** 去年の今ごろに記録があれば、そのまとめへ案内する。 */
 function LastYearLink({ today }: { today: string }) {
-  const month = sameMonth(today, 1);
+  const around = aroundDay(today, 1);
   const found = useLiveQuery(async () => {
-    const logs = await db.logs.where('date').anyOf(month).toArray();
-    const photo = await db.photos.where('date').anyOf(month).first();
+    const logs = await db.logs.where('date').anyOf(around).toArray();
+    const photo = await db.photos.where('date').anyOf(around).first();
     return logs.length > 0 ? { photo, mood: mood(logs.flatMap((log) => log.pain ?? [])) } : null;
   }, [today]);
   if (!found) return null;
@@ -94,7 +94,7 @@ function LastYearLink({ today }: { today: string }) {
     <a className="last-year-link" href="#/last-year">
       {found.photo && <JpegImage bytes={found.photo.thumbnail} alt="" />}
       <span>
-        <strong>去年の{monthNumber(today)}月</strong>
+        <strong>去年の今ごろ</strong>
         <small>{found.mood ?? 'コーデを見る'}</small>
       </span>
       <ChevronRight aria-hidden />

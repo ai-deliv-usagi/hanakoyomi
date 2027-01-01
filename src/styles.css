@@ -245,8 +245,10 @@ body { transition: background-color 0.2s; }
 .last-year-link span { display: flex; flex: 1; align-items: baseline; gap: 12px; min-width: 0; font-size: var(--sm); white-space: nowrap; }
 .last-year-link small { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-.season { display: grid; gap: 4px; text-wrap: pretty; }
-.season p:first-child { font-size: var(--lg); font-weight: 700; line-height: 1.5; }
+.season { display: grid; gap: 4px; text-wrap: pretty; word-break: auto-phrase; }
+.season p:empty { display: none; }
+.season p span { display: block; }
+.season p { font-size: var(--lg); font-weight: 700; line-height: 1.5; }
 .looks { display: grid; gap: 8px; margin-top: 8px; }
 .looks ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .looks a { position: relative; display: block; overflow: hidden; aspect-ratio: 3 / 4; border-radius: var(--r-lg); background: var(--line); color: var(--text); }
